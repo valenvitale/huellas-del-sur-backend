@@ -1,0 +1,689 @@
+{
+  "info": {
+    "_postman_id": "74268ec2-520f-4872-9885-7a718248e524",
+    "name": "Huellas del Sur API",
+    "description": "Colección de endpoints REST de Huellas del Sur, plataforma web de adopción de mascotas. Permite verificar las operaciones CRUD, los filtros, la paginación y el ordenamiento de registros correspondientes al Prototipo V1 mediante datos simulados (mocks).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "56630787"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Estado de la API",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Refugios",
+      "item": [
+        {
+          "name": "Listar refugios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar refugios por nombre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios?nombre=Huellitas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ],
+              "query": [
+                {
+                  "key": "nombre",
+                  "value": "Huellitas",
+                  "description": "Filtrar por nombre"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar refugios por localidad",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios?localidad=Bahía Blanca",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ],
+              "query": [
+                {
+                  "key": "localidad",
+                  "value": "Bahía Blanca",
+                  "description": "Filtrar por localidad"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Listar refugios con paginación",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios?page=1&limit=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "\tNúmero de página"
+                },
+                {
+                  "key": "limit",
+                  "value": "2",
+                  "description": "Cantidad de registros por página"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Listar refugios ordenados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios?sortBy=nombre&order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "nombre",
+                  "description": "Campo de ordenamiento"
+                },
+                {
+                  "key": "order",
+                  "value": "desc",
+                  "description": "Orden descendente"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Obtener refugio por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios/2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios",
+                "2"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Crear refugio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"refugioId\");",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const respuesta = pm.response.json();",
+                  "",
+                  "    pm.collectionVariables.set(",
+                  "        \"refugioId\",",
+                  "        respuesta.data.refugio.id",
+                  "    );",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"nombre\": \"Refugio de Prueba\",\r\n    \"direccion\": \"Sarmiento 500\",\r\n    \"localidad\": \"Bahía Blanca\",\r\n    \"telefono\": \"2914556677\",\r\n    \"email\": \"prueba@example.com\",\r\n    \"descripcion\": \"Refugio creado para verificar la API mediante Postman.\",\r\n    \"estado\": \"activo\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Actualizar refugio",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"nombre\": \"Refugio de Prueba Actualizado\",\r\n    \"direccion\": \"Sarmiento 700\",\r\n    \"localidad\": \"Bahía Blanca\",\r\n    \"telefono\": \"2914556677\",\r\n    \"email\": \"prueba@example.com\",\r\n    \"descripcion\": \"Refugio actualizado mediante una petición PUT.\",\r\n    \"estado\": \"activo\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios/{{refugioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios",
+                "{{refugioId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Eliminar refugio",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/refugios/{{refugioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "refugios",
+                "{{refugioId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Animales",
+      "item": [
+        {
+          "name": "Listar animales",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por nombre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?nombre=Alma",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "nombre",
+                  "value": "Alma",
+                  "description": "Filtrar por nombre"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por especie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?especie=perro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "especie",
+                  "value": "perro",
+                  "description": "Filtrar por especie"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por tamaño",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?tamanio=mediano",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "tamanio",
+                  "value": "mediano",
+                  "description": "Filtrar por tamaño"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por estado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?estado=disponible",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "disponible",
+                  "description": "\tFiltrar por estado de adopción"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por sexo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?sexo=hembra",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "sexo",
+                  "value": "hembra",
+                  "description": "\tFiltrar por sexo"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por refugio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?refugioId=4",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "refugioId",
+                  "value": "4",
+                  "description": "Filtrar por refugio asociado"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filtrar animales por localidad",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?localidad=Bahía Blanca",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "localidad",
+                  "value": "Bahía Blanca",
+                  "description": "Filtrar por localidad del refugio"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Listar animales con paginación",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?page=1&limit=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "\tNúmero de página"
+                },
+                {
+                  "key": "limit",
+                  "value": "2",
+                  "description": "Cantidad de registros por página"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Listar animales ordenados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales?sortBy=edad&order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ],
+              "query": [
+                {
+                  "key": "sortBy",
+                  "value": "edad",
+                  "description": "\tCampo de ordenamiento"
+                },
+                {
+                  "key": "order",
+                  "value": "desc",
+                  "description": "Orden descendente"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Obtener animal por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales/12",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales",
+                "12"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Crear animal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"animalId\");",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const respuesta = pm.response.json();",
+                  "",
+                  "    pm.collectionVariables.set(",
+                  "        \"animalId\",",
+                  "        respuesta.data.animal.id",
+                  "    );",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"nombre\": \"Animal de Prueba\",\r\n    \"especie\": \"perro\",\r\n    \"raza\": \"Mestizo\",\r\n    \"edad\": 3,\r\n    \"sexo\": \"macho\",\r\n    \"tamanio\": \"mediano\",\r\n    \"refugioId\": \"4\",\r\n    \"descripcion\": \"Animal creado para verificar la API mediante Postman.\",\r\n    \"estado\": \"disponible\",\r\n    \"vacunado\": true,\r\n    \"castrado\": true,\r\n    \"desparasitado\": true,\r\n    \"estadoSalud\": \"Bueno\",\r\n    \"comportamiento\": \"Sociable\",\r\n    \"compatibleConNinos\": true,\r\n    \"compatibleConPerros\": true,\r\n    \"compatibleConGatos\": false\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Actualizar animal",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"nombre\": \"Animal de Prueba Actualizado\",\r\n    \"especie\": \"perro\",\r\n    \"raza\": \"Mestizo\",\r\n    \"edad\": 4,\r\n    \"sexo\": \"macho\",\r\n    \"tamanio\": \"mediano\",\r\n    \"refugioId\": \"4\",\r\n    \"descripcion\": \"Animal actualizado mediante una petición PUT.\",\r\n    \"estado\": \"en_proceso\",\r\n    \"vacunado\": true,\r\n    \"castrado\": true,\r\n    \"desparasitado\": true,\r\n    \"estadoSalud\": \"Bueno\",\r\n    \"comportamiento\": \"Sociable\",\r\n    \"compatibleConNinos\": true,\r\n    \"compatibleConPerros\": true,\r\n    \"compatibleConGatos\": true\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales/{{animalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales",
+                "{{animalId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Eliminar animal",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/animales/{{animalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "animales",
+                "{{animalId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": ""
+    },
+    {
+      "key": "refugioId",
+      "value": ""
+    },
+    {
+      "key": "animalId",
+      "value": ""
+    }
+  ]
+}
