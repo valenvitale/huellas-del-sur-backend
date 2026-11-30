@@ -1,0 +1,462 @@
+/* Módulo 1 — Enumeraciones
+Las enumeraciones permiten limitar los valores aceptados por determinados atributos. */
+
+Project Huellas_del_Sur {
+  database_type: 'PostgreSQL'
+  Note: 'Plataforma de adopción responsable de animales'
+}
+
+Enum estado_refugio {
+  pendiente
+  activo
+  inactivo
+  rechazado
+}
+
+Enum estado_usuario {
+  activo
+  inactivo
+  suspendido
+}
+
+Enum especie_animal {
+  perro
+  gato
+}
+
+Enum sexo_animal {
+  macho
+  hembra
+}
+
+Enum tamanio_animal {
+  pequeno
+  mediano
+  grande
+}
+
+Enum estado_animal {
+  disponible
+  en_proceso
+  adoptado
+}
+
+Enum estado_solicitud {
+  pendiente
+  en_evaluacion
+  aprobada
+  rechazada
+  cancelada
+}
+
+Enum tipo_pregunta {
+  texto_corto
+  texto_largo
+  si_no
+  seleccion_unica
+  seleccion_multiple
+}
+
+Enum estado_encuesta {
+  activa
+  inactiva
+}
+
+Enum estado_version {
+  borrador
+  publicada
+  archivada
+}
+
+// Módulo 2 — Usuarios y autenticación
+
+Table auth.users {
+  id uuid [pk]
+  email varchar(254)
+
+  Note: 'Tabla externa administrada por Supabase Auth. Representación simplificada.'
+}
+
+Table roles {
+  id smallint [pk, increment]
+  nombre varchar(30) [not null, unique]
+  descripcion varchar(255)
+}
+
+Table usuarios {
+  id uuid [pk]
+  rol_id smallint [not null]
+  refugio_id uuid
+  nombre varchar(100) [not null]
+  apellido varchar(100)
+  telefono varchar(30)
+  estado estado_usuario [not null, default: 'activo']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+}
+
+// Módulo 3 — Localidades y refugios
+
+Table localidades {
+  id integer [pk, increment]
+  nombre varchar(100) [not null]
+  partido varchar(100) [not null]
+  provincia varchar(100) [not null]
+  codigo_postal varchar(10)
+  latitud decimal(9,6)
+  longitud decimal(9,6)
+
+  indexes {
+    (nombre, partido, provincia) [unique]
+  }
+}
+
+Table refugios {
+  id uuid [pk, default: `gen_random_uuid()`]
+  localidad_id integer [not null]
+  nombre varchar(150) [not null]
+  direccion varchar(200)
+  telefono varchar(30) [not null]
+  email varchar(254)
+  descripcion text
+  sitio_web varchar(500)
+  instagram varchar(255)
+  logo_ruta varchar(500)
+  estado estado_refugio [not null, default: 'pendiente']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+}
+
+// Módulo 4 — Animales y fotografías
+
+Table animales {
+  id uuid [pk, default: `gen_random_uuid()`]
+  refugio_id uuid [not null]
+  nombre varchar(100) [not null]
+  especie especie_animal [not null]
+  raza varchar(100)
+  fecha_nacimiento_estimada date
+  sexo sexo_animal [not null]
+  tamanio tamanio_animal [not null]
+  descripcion text [not null]
+  estado estado_animal [not null, default: 'disponible']
+
+  vacunado boolean
+  castrado boolean
+  desparasitado boolean
+  estado_salud text
+  comportamiento text
+
+  compatible_con_ninos boolean
+  compatible_con_perros boolean
+  compatible_con_gatos boolean
+
+  fecha_inicio_espera_adopcion date [not null]
+  fecha_adopcion timestamptz
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+  fecha_baja timestamptz
+
+  indexes {
+    refugio_id
+    especie
+    tamanio
+    estado
+    fecha_inicio_espera_adopcion
+  }
+}
+
+Table fotografias {
+  id uuid [pk, default: `gen_random_uuid()`]
+  animal_id uuid [not null]
+  ruta_archivo varchar(500) [not null, unique]
+  descripcion varchar(255)
+  es_principal boolean [not null, default: false]
+  orden integer [not null, default: 0]
+  fecha_creacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    animal_id
+    (animal_id, orden) [unique]
+  }
+}
+
+// Módulo 5 — Favoritos
+
+Table favoritos {
+  usuario_id uuid [not null]
+  animal_id uuid [not null]
+  fecha_creacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    (usuario_id, animal_id) [pk]
+    animal_id
+  }
+}
+
+// Módulo 6 — Solicitudes de adopción
+
+Table solicitudes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  adoptante_id uuid [not null]
+  animal_id uuid [not null]
+  version_encuesta_id uuid
+  estado estado_solicitud [not null, default: 'pendiente']
+  observaciones text
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+  fecha_resolucion timestamptz
+
+  indexes {
+    adoptante_id
+    animal_id
+    estado
+    (adoptante_id, animal_id)
+  }
+}
+
+Table historial_solicitudes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  solicitud_id uuid [not null]
+  usuario_id uuid
+  estado_anterior estado_solicitud
+  estado_nuevo estado_solicitud [not null]
+  motivo text
+  fecha_cambio timestamptz [not null, default: `now()`]
+
+  indexes {
+    solicitud_id
+  }
+}
+
+// Módulo 7 — Encuestas y versiones
+
+Table encuestas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  refugio_id uuid [not null]
+  nombre varchar(150) [not null]
+  descripcion text
+  es_general boolean [not null, default: true]
+  estado estado_encuesta [not null, default: 'inactiva']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_actualizacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    refugio_id
+  }
+}
+
+Table versiones_encuestas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  encuesta_id uuid [not null]
+  numero_version integer [not null]
+  estado estado_version [not null, default: 'borrador']
+  fecha_creacion timestamptz [not null, default: `now()`]
+  fecha_publicacion timestamptz
+
+  indexes {
+    (encuesta_id, numero_version) [unique]
+  }
+}
+
+Table encuestas_animales {
+  encuesta_id uuid [not null]
+  animal_id uuid [not null]
+
+  indexes {
+    (encuesta_id, animal_id) [pk]
+    animal_id
+  }
+}
+
+//Módulo 8 — Preguntas y respuestas
+
+Table preguntas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  version_encuesta_id uuid [not null]
+  enunciado text [not null]
+  tipo tipo_pregunta [not null]
+  obligatoria boolean [not null, default: true]
+  orden integer [not null]
+
+  indexes {
+    (version_encuesta_id, orden) [unique]
+  }
+}
+
+Table opciones {
+  id uuid [pk, default: `gen_random_uuid()`]
+  pregunta_id uuid [not null]
+  texto varchar(255) [not null]
+  orden integer [not null]
+
+  indexes {
+    (pregunta_id, orden) [unique]
+  }
+}
+
+Table respuestas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  solicitud_id uuid [not null]
+  pregunta_id uuid [not null]
+  valor_texto text
+  valor_booleano boolean
+  fecha_creacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    (solicitud_id, pregunta_id) [unique]
+  }
+}
+
+Table respuestas_opciones {
+  respuesta_id uuid [not null]
+  opcion_id uuid [not null]
+
+  indexes {
+    (respuesta_id, opcion_id) [pk]
+  }
+}
+
+// Módulo 9 — Notificaciones y auditoría
+
+Table notificaciones {
+  id uuid [pk, default: `gen_random_uuid()`]
+  usuario_id uuid [not null]
+  solicitud_id uuid
+  titulo varchar(150) [not null]
+  mensaje text [not null]
+  tipo varchar(50) [not null]
+  leida boolean [not null, default: false]
+  fecha_lectura timestamptz
+  fecha_creacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    (usuario_id, leida)
+  }
+}
+
+Table auditoria {
+  id uuid [pk, default: `gen_random_uuid()`]
+  usuario_id uuid
+  accion varchar(50) [not null]
+  entidad varchar(100) [not null]
+  entidad_id varchar(100)
+  detalle jsonb
+  fecha_creacion timestamptz [not null, default: `now()`]
+
+  indexes {
+    usuario_id
+    (entidad, entidad_id)
+    fecha_creacion
+  }
+}
+
+// Usuarios y autenticación
+
+Ref: usuarios.id - auth.users.id
+
+Ref: usuarios.rol_id > roles.id
+
+Ref: usuarios.refugio_id > refugios.id
+
+// Refugios y localidades
+
+Ref: refugios.localidad_id > localidades.id
+
+// Animales y fotografías
+
+Ref: animales.refugio_id > refugios.id
+
+Ref: fotografias.animal_id > animales.id
+
+// Favoritos
+
+Ref: favoritos.usuario_id > usuarios.id
+
+Ref: favoritos.animal_id > animales.id
+
+// Solicitudes
+
+Ref: solicitudes.adoptante_id > usuarios.id
+
+Ref: solicitudes.animal_id > animales.id
+
+Ref: solicitudes.version_encuesta_id > versiones_encuestas.id
+
+Ref: historial_solicitudes.solicitud_id > solicitudes.id
+
+Ref: historial_solicitudes.usuario_id > usuarios.id
+
+// Encuestas
+
+Ref: encuestas.refugio_id > refugios.id
+
+Ref: versiones_encuestas.encuesta_id > encuestas.id
+
+Ref: encuestas_animales.encuesta_id > encuestas.id
+
+Ref: encuestas_animales.animal_id > animales.id
+
+// Preguntas y respuestas
+
+Ref: preguntas.version_encuesta_id > versiones_encuestas.id
+
+Ref: opciones.pregunta_id > preguntas.id
+
+Ref: respuestas.solicitud_id > solicitudes.id
+
+Ref: respuestas.pregunta_id > preguntas.id
+
+Ref: respuestas_opciones.respuesta_id > respuestas.id
+
+Ref: respuestas_opciones.opcion_id > opciones.id
+
+// Notificaciones y auditoría
+
+Ref: notificaciones.usuario_id > usuarios.id
+
+Ref: notificaciones.solicitud_id > solicitudes.id
+
+Ref: auditoria.usuario_id > usuarios.id
+
+// Agrupacion visual del diagrama
+
+TableGroup autenticacion {
+  auth.users
+  roles
+  usuarios
+}
+
+TableGroup gestion_refugios {
+  localidades
+  refugios
+}
+
+TableGroup gestion_animales {
+  animales
+  fotografias
+  favoritos
+}
+
+TableGroup adopciones {
+  solicitudes
+  historial_solicitudes
+}
+
+TableGroup formularios {
+  encuestas
+  versiones_encuestas
+  encuestas_animales
+  preguntas
+  opciones
+  respuestas
+  respuestas_opciones
+}
+
+TableGroup comunicacion {
+  notificaciones
+}
+
+TableGroup seguridad {
+  auditoria
+}
