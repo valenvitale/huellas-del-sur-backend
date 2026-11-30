@@ -258,6 +258,10 @@ https://huellas-del-sur-backend.onrender.com
 
 https://huellas-del-sur-backend.onrender.com/api/v1
 
+El backend se encuentra desplegado desde la rama `main`.
+Render realiza un nuevo despliegue automáticamente cuando
+se integran cambios en esta rama.
+
 Las variables de entorno de producción se configuran en Render.
 
 ### Repositorios y tablero
