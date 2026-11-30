@@ -6,7 +6,15 @@ import animalesRoutes from "./routes/animales.routes";
 
 const app = express();
 
-app.use(cors());
+// Configuración de CORS
+const corsOrigins = (
+  process.env.CORS_ORIGIN || "http://localhost:5173"
+).split(",").map((origin) => origin.trim());
+
+// Middlewares
+app.use(cors({
+  origin: corsOrigins
+}));
 app.use(express.json());
 
 // Endpoint de salud de la API
