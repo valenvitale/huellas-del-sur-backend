@@ -13,8 +13,12 @@ const corsOrigins = (
 
 // Middlewares
 app.use(cors({
-  origin: corsOrigins
+    origin: [
+        "http://localhost:5173",
+        "https://huellas-del-sur-frontend.vercel.app"
+    ]
 }));
+
 app.use(express.json());
 
 // Endpoint de salud de la API
