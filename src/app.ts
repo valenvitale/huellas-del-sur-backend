@@ -9,14 +9,13 @@ const app = express();
 // Configuración de CORS
 const corsOrigins = (
   process.env.CORS_ORIGIN || "http://localhost:5173"
-).split(",").map((origin) => origin.trim());
+)
+  .split(",")
+  .map((origin) => origin.trim());
 
 // Middlewares
 app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "https://huellas-del-sur-frontend.vercel.app"
-    ]
+  origin: corsOrigins
 }));
 
 app.use(express.json());
@@ -35,6 +34,7 @@ const healthHandler = (_req: express.Request, res: express.Response) => {
 
 app.get("/api/health", healthHandler);
 app.get("/api/v1/health", healthHandler);
+
 app.use("/api/v1/refugios", refugiosRoutes);
 app.use("/api/v1/animales", animalesRoutes);
 
