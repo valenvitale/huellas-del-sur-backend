@@ -10,3 +10,24 @@ export interface Refugio {
   descripcion: string;
   estado: EstadoRefugio;
 }
+
+export type RefugioInput = Omit<Refugio, "id">;
+
+export interface RefugioFiltros {
+  nombre?: string;
+  localidad?: string;
+  page: number;
+  limit: number;
+  sortBy: "nombre" | "localidad";
+  order: "asc" | "desc";
+}
+
+export interface RefugiosPaginados {
+  refugios: Refugio[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
