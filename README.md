@@ -51,6 +51,7 @@ sin utilizar una base de datos.
 - [Instalación y ejecución](#instalación-y-ejecución)
 - [Comandos disponibles](#comandos-disponibles)
 - [Endpoints principales](#endpoints-principales)
+- [Pruebas y calidad del código](#pruebas-y-calidad-del-código)
 - [Estructura del proyecto](#estructura-del-proyecto)
 - [Control de versiones](#control-de-versiones)
 - [Despliegue](#despliegue)
@@ -174,10 +175,6 @@ npm start
 | `npm test` | Ejecuta los tests automatizados una sola vez. |
 | `npm run test:watch` | Vuelve a ejecutar los tests cuando se detectan cambios en el código. |
 
-Los tests comprueban el funcionamiento de los endpoints de salud,
-animales y refugios, incluyendo operaciones CRUD, filtros,
-validaciones y errores.
-
 ## Endpoints principales
 
 | Método | Endpoint | Descripción |
@@ -188,21 +185,106 @@ validaciones y errores.
 | GET | `/api/v1/refugios` | Obtiene el listado de refugios. |
 
 Los endpoints de animales y refugios permiten realizar operaciones
-CRUD mediante los métodos GET, POST, PUT, PATCH y DELETE.
+CRUD mediante los métodos GET, POST, PUT y DELETE.
+
+## Pruebas y calidad del código
+
+Utilizamos Vitest, Supertest y ESLint para verificar el funcionamiento de la API y mantener la calidad del código.
+
+### Pruebas automatizadas
+
+Las pruebas se dividen en:
+
+- **Pruebas unitarias:** verifican de manera independiente las responsabilidades del repositorio, servicio y controlador de refugios.
+- **Pruebas de integración:** verifican el funcionamiento de los endpoints y la comunicación entre las distintas capas mediante Supertest.
+
+Las pruebas incluyen:
+
+- Estado del servidor.
+- Operaciones CRUD de animales y refugios.
+- Búsquedas, filtros, ordenamiento y paginación.
+- Validaciones de datos y parámetros.
+- Generación de identificadores.
+- Acceso y modificación de datos en memoria.
+- Manejo de errores.
+- Códigos de estado y respuestas HTTP.
+- Sustitución de dependencias mediante mocks.
+
+### Estado actual del testing
+
+Durante HDS-43 incorporamos 64 nuevas pruebas unitarias correspondientes a la refactorización del módulo de refugios.
+
+| Indicador | Resultado |
+| --- | ---: |
+| Tests del Prototipo V1 | 48 |
+| Tests del repositorio | 13 |
+| Tests del servicio | 34 |
+| Tests del controlador | 17 |
+| Tests incorporados durante HDS-43 | 64 |
+| Tests aprobados | 112 de 112 |
+| Archivos de pruebas aprobados | 6 de 6 |
+| ESLint | Sin errores |
+| Build | Exitoso |
+
+Para ejecutar las verificaciones:
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+### Pruebas funcionales manuales
+
+Utilizamos Postman para verificar el comportamiento de la API mediante solicitudes HTTP al servidor local.
+
+Durante HDS-43 realizamos 12 verificaciones manuales que incluyeron:
+
+- Listado de refugios.
+- Búsqueda por nombre.
+- Filtro por localidad.
+- Paginación.
+- Ordenamiento.
+- Consulta por ID.
+- Creación de refugios.
+- Actualización de refugios.
+- Eliminación de refugios.
+- Respuestas de error 400.
+- Respuestas de error 404.
+- Listado de animales.
+
+Todas las verificaciones manuales realizadas finalizaron correctamente.
+
+La colección de Postman se encuentra en la carpeta [docs/postman](docs/postman/).
+
+La aprobación de las pruebas no garantiza la ausencia de errores ni reemplaza futuras pruebas de seguridad, persistencia y rendimiento.
 
 ## Estructura del proyecto
 
 ```text
 huellas-del-sur-backend/
 ├── docs/
+│   ├── postman/
+│   ├── arquitectura-backend.md
+│   ├── contratos-api.md
+│   ├── DER-Huellas-del-S.png
+│   └── modelo-base-de-datos.dbml
 ├── src/
+│   ├── assets/
 │   ├── controllers/
+│   ├── errors/
+│   ├── interfaces/
 │   ├── middlewares/
 │   ├── mocks/
+│   ├── repositories/
 │   ├── routes/
 │   ├── services/
 │   ├── test/
-│   │   └── routes/
+│   │   ├── controllers/
+│   │   ├── fixtures/
+│   │   ├── repositories/
+│   │   ├── routes/
+│   │   └── services/
 │   ├── types/
 │   ├── app.ts
 │   └── server.ts
@@ -215,9 +297,44 @@ huellas-del-sur-backend/
 └── README.md
 ```
 
-Esta es la estructura utilizada para el Prototipo V1.
-A medida que avancemos con el proyecto, podremos modificarla
-para organizar mejor el código.
+Organizamos el proyecto en distintas carpetas para separar las responsabilidades y facilitar la comprensión, el mantenimiento y la ampliación del código.
+
+### Arquitectura backend
+
+Durante HDS-43 implementamos una arquitectura por capas en el módulo de refugios.
+
+| Carpeta | Responsabilidad |
+| --- | --- |
+| `assets/` | Recursos gráficos. |
+| `controllers/` | Procesamiento de solicitudes y respuestas HTTP. |
+| `errors/` | Errores personalizados. |
+| `interfaces/` | Contratos entre componentes. |
+| `middlewares/` | Procesamiento transversal de solicitudes y gestión de errores. |
+| `mocks/` | Datos simulados. |
+| `repositories/` | Acceso y modificación de datos. |
+| `routes/` | Definición de endpoints y composición de dependencias. |
+| `services/` | Lógica de negocio y validaciones. |
+| `test/` | Pruebas automatizadas y fixtures. |
+| `types/` | Tipos e interfaces de TypeScript. |
+
+El flujo habitual de una solicitud HTTP en el módulo de refugios es el siguiente:
+
+```mermaid
+flowchart LR
+    A[Cliente HTTP] --> B[Routes]
+    B --> C[Controller]
+    C --> D[Service]
+    D --> E[Repository]
+    E --> F[Datos en memoria]
+```
+
+Aplicamos los principios de responsabilidad única (SRP) e inversión de dependencias (DIP), utilizando inyección de dependencias mediante constructores.
+
+Esta separación permite probar las capas de manera independiente y facilita la futura sustitución del repositorio mock por una implementación con persistencia real.
+
+El módulo de animales conserva temporalmente su implementación anterior y será refactorizado progresivamente.
+
+Para conocer en detalle las responsabilidades, los flujos de datos, los principios de diseño y las convenciones de desarrollo, consultar [Arquitectura backend](docs/arquitectura-backend.md).
 
 ## Control de versiones
 
@@ -228,7 +345,9 @@ Trabajamos con las siguientes ramas:
 
 - `main`: versión estable del proyecto.
 - `dev`: integración de los cambios.
-- `feature/*`: nuevas funcionalidades.
+- `release/v1`: preservación de la versión entregada del Prototipo V1.
+- Ramas individuales por tarea: permiten identificar el trabajo de cada integrante.
+- `feature/*`: nuevas funcionalidades y refactorizaciones.
 - `fix/*`: corrección de errores.
 - `docs/*`: cambios en la documentación.
 
@@ -286,6 +405,8 @@ Las variables de entorno de producción se configuran en Render.
 | [Contratos iniciales de la API](docs/contratos-api.md) | Diseño inicial de los endpoints de la API. |
 | [Diagrama de entidad-relación](docs/DER-Huellas-del-S.png) | Diagrama de las tablas y sus relaciones. |
 | [Modelo de base de datos](docs/modelo-base-de-datos.dbml) | Diseño de la base de datos en formato DBML. |
+| [Arquitectura backend](docs/arquitectura-backend.md) | Arquitectura por capas, responsabilidades, principios de diseño y convenciones de desarrollo. |
+| [Colección de Postman](docs/postman/) | Solicitudes HTTP para realizar pruebas manuales de la API. |
 
 Los contratos iniciales pueden tener diferencias con los
 endpoints actuales.
@@ -293,18 +414,45 @@ endpoints actuales.
 La base de datos está diseñada, pero todavía no se encuentra
 implementada en el proyecto.
 
+
 ## Evolución del proyecto
 
-Después de la entrega universitaria, nuestra idea es continuar
-desarrollando Huellas del Sur e incorporar:
+Nuestra intención es continuar desarrollando Huellas del Sur después de la entrega académica y convertirlo en una plataforma que pueda ser utilizada por refugios y adoptantes reales.
 
-- Base de datos PostgreSQL mediante Supabase.
-- Autenticación y autorización reales.
-- Gestión de usuarios, solicitudes y encuestas desde el backend.
-- Almacenamiento de fotografías.
-- Mejoras en la seguridad y organización del código.
-- Incorporación de refugios reales.
-- Lanzamiento público de la plataforma.
+### Evolución posterior al Prototipo V1
+
+Durante HDS-43 iniciamos la evolución arquitectónica del backend mediante las siguientes modificaciones:
+
+- Separación del módulo de refugios en Controller, Service y Repository.
+- Definición de una interfaz para el acceso a datos.
+- Implementación de un repositorio mock.
+- Aplicación de responsabilidad única (SRP).
+- Aplicación de inversión de dependencias (DIP).
+- Inyección de dependencias mediante constructores.
+- Centralización de las validaciones.
+- Incorporación de errores personalizados.
+- Incorporación de 64 nuevas pruebas unitarias.
+- Documentación de la arquitectura backend.
+- Preservación del Prototipo V1 mediante la rama `release/v1`.
+
+Estas modificaciones buscan mejorar la mantenibilidad, reducir el acoplamiento y facilitar la incorporación de persistencia real, conservando las funcionalidades y los contratos existentes de la API.
+
+### Mejoras previstas
+
+Para la versión definitiva tenemos previsto:
+
+- Aplicar progresivamente la arquitectura por capas al módulo de animales.
+- Incorporar PostgreSQL mediante Supabase.
+- Utilizar Sequelize para gestionar la base de datos.
+- Implementar repositorios con persistencia real.
+- Incorporar autenticación mediante Supabase Auth.
+- Implementar autorización y permisos desde el backend.
+- Gestionar usuarios, solicitudes y encuestas desde el backend.
+- Incorporar almacenamiento de fotografías mediante Supabase Storage.
+- Mejorar la seguridad y organización del código.
+- Ampliar las pruebas automatizadas.
+- Incorporar refugios reales.
+- Realizar un lanzamiento público de la plataforma.
 
 ---
 
