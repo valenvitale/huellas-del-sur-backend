@@ -104,25 +104,19 @@ describe("RefugioController", () => {
             expect(res.status).toHaveBeenCalledWith(200);
         });
 
-        it("Debe devolver estado 400 cuando los parámetros son inválidos", async () => {
-            vi.mocked(service.listar).mockRejectedValue(
-                new RefugioError(
-                    "Parámetros de búsqueda inválidos",
-                    "VALIDACION"
-                )
+        it("Debe delegar el error de validación cuando los parámetros son inválidos", async () => {
+            const error = new RefugioError(
+                "Parámetros de búsqueda inválidos",
+                "VALIDACION"
             );
+
+            vi.mocked(service.listar).mockRejectedValue(error);
 
             await controller.listar(req, res, next);
 
-            expect(res.status).toHaveBeenCalledWith(400);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Parámetros de búsqueda inválidos",
-                code: 400,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
         it("Debe delegar los errores inesperados al middleware", async () => {
@@ -158,28 +152,22 @@ describe("RefugioController", () => {
             });
         });
 
-        it("Debe devolver estado 404 cuando el refugio no existe", async () => {
+        it("Debe delegar el error cuando el refugio no existe", async () => {
             req.params.id = "999";
 
-            vi.mocked(service.obtenerPorId).mockRejectedValue(
-                new RefugioError(
-                    "Refugio no encontrado",
-                    "NO_ENCONTRADO"
-                )
+            const error = new RefugioError(
+                "Refugio no encontrado",
+                "NO_ENCONTRADO"
             );
+
+            vi.mocked(service.obtenerPorId).mockRejectedValue(error);
 
             await controller.obtenerPorId(req, res, next);
 
             expect(service.obtenerPorId).toHaveBeenCalledWith("999");
-            expect(res.status).toHaveBeenCalledWith(404);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Refugio no encontrado",
-                code: 404,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
         it("Debe delegar los errores inesperados al middleware", async () => {
@@ -222,27 +210,21 @@ describe("RefugioController", () => {
             });
         });
 
-        it("Debe devolver estado 400 cuando los datos son inválidos", async () => {
+        it("Debe delegar el error de validación cuando los datos son inválidos", async () => {
             req.body = {};
 
-            vi.mocked(service.crear).mockRejectedValue(
-                new RefugioError(
-                    "Datos del refugio inválidos o incompletos",
-                    "VALIDACION"
-                )
+            const error = new RefugioError(
+                "Datos del refugio inválidos o incompletos",
+                "VALIDACION"
             );
+
+            vi.mocked(service.crear).mockRejectedValue(error);
 
             await controller.crear(req, res, next);
 
-            expect(res.status).toHaveBeenCalledWith(400);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Datos del refugio inválidos o incompletos",
-                code: 400,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
         it("Debe delegar los errores inesperados al middleware", async () => {
@@ -289,51 +271,39 @@ describe("RefugioController", () => {
             });
         });
 
-        it("Debe devolver estado 404 cuando el refugio no existe", async () => {
+        it("Debe delegar el error cuando el refugio no existe", async () => {
             req.params.id = "999";
             req.body = nuevoRefugio;
 
-            vi.mocked(service.actualizar).mockRejectedValue(
-                new RefugioError(
-                    "Refugio no encontrado",
-                    "NO_ENCONTRADO"
-                )
+            const error = new RefugioError(
+                "Refugio no encontrado",
+                "NO_ENCONTRADO"
             );
+
+            vi.mocked(service.actualizar).mockRejectedValue(error);
 
             await controller.actualizar(req, res, next);
 
-            expect(res.status).toHaveBeenCalledWith(404);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Refugio no encontrado",
-                code: 404,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
-        it("Debe devolver estado 400 cuando los datos son inválidos", async () => {
+        it("Debe delegar el error de validación cuando los datos son inválidos", async () => {
             req.body = {};
 
-            vi.mocked(service.actualizar).mockRejectedValue(
-                new RefugioError(
-                    "Datos del refugio inválidos o incompletos",
-                    "VALIDACION"
-                )
+            const error = new RefugioError(
+                "Datos del refugio inválidos o incompletos",
+                "VALIDACION"
             );
+
+            vi.mocked(service.actualizar).mockRejectedValue(error);
 
             await controller.actualizar(req, res, next);
 
-            expect(res.status).toHaveBeenCalledWith(400);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Datos del refugio inválidos o incompletos",
-                code: 400,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
         it("Debe delegar los errores inesperados al middleware", async () => {
@@ -365,28 +335,22 @@ describe("RefugioController", () => {
             });
         });
 
-        it("Debe devolver estado 404 cuando el refugio no existe", async () => {
+        it("Debe delegar el error cuando el refugio no existe", async () => {
             req.params.id = "999";
 
-            vi.mocked(service.eliminar).mockRejectedValue(
-                new RefugioError(
-                    "Refugio no encontrado",
-                    "NO_ENCONTRADO"
-                )
+            const error = new RefugioError(
+                "Refugio no encontrado",
+                "NO_ENCONTRADO"
             );
+
+            vi.mocked(service.eliminar).mockRejectedValue(error);
 
             await controller.eliminar(req, res, next);
 
             expect(service.eliminar).toHaveBeenCalledWith("999");
-            expect(res.status).toHaveBeenCalledWith(404);
-
-            expect(res.json).toHaveBeenCalledWith({
-                msg: "Refugio no encontrado",
-                code: 404,
-                data: null
-            });
-
-            expect(next).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalledExactlyOnceWith(error);
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).not.toHaveBeenCalled();
         });
 
         it("Debe delegar los errores inesperados al middleware", async () => {

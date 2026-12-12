@@ -16,6 +16,7 @@
   </p>
 
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Zod-3E67B1?style=flat-square&logo=zod&logoColor=white"/>
   <img src="https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=nodedotjs&logoColor=white"/>
   <img src="https://img.shields.io/badge/Express-5-404040?style=flat-square&logo=express&logoColor=white"/>
   <img src="https://img.shields.io/badge/Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white"/>
@@ -74,12 +75,13 @@ sin utilizar una base de datos.
 - Listar refugios y consultar sus datos.
 - Buscar, filtrar, ordenar y paginar resultados.
 - Crear, editar y eliminar refugios.
-- Validar los datos ingresados.
+- Validar los datos ingresados mediante esquemas Zod.
+- Utilizar DTOs para definir los datos de alta, edición y filtros.
 
 ### Funcionalidades generales
 
 - Respuestas en formato JSON.
-- Manejo de errores.
+- Manejo centralizado de errores mediante middleware.
 - Configuración de CORS.
 - Endpoint para comprobar el estado del servidor.
 - Tests automatizados.
@@ -91,6 +93,7 @@ sin utilizar una base de datos.
 | Node.js | Ejecutar el backend. |
 | Express | Crear las rutas y endpoints de la API. |
 | TypeScript | Trabajar con código tipado. |
+| Zod | Validar datos de entrada y definir DTOs mediante inferencia de tipos. |
 | CORS | Permitir la comunicación con el frontend. |
 | TSX | Ejecutar TypeScript durante el desarrollo. |
 | Vitest | Ejecutar los tests automatizados. |
@@ -195,7 +198,7 @@ Utilizamos Vitest, Supertest y ESLint para verificar el funcionamiento de la API
 
 Las pruebas se dividen en:
 
-- **Pruebas unitarias:** verifican de manera independiente las responsabilidades del repositorio, servicio y controlador de refugios.
+- **Pruebas unitarias:** verifican de manera independiente las responsabilidades del repositorio, servicio, controlador, esquemas de validación y middleware de errores.
 - **Pruebas de integración:** verifican el funcionamiento de los endpoints y la comunicación entre las distintas capas mediante Supertest.
 
 Las pruebas incluyen:
@@ -214,6 +217,8 @@ Las pruebas incluyen:
 
 Durante HDS-43 incorporamos 64 nuevas pruebas unitarias correspondientes a la refactorización del módulo de refugios.
 
+Durante HDS-51 incorporamos 35 nuevas pruebas unitarias correspondientes a los esquemas Zod y al middleware de errores. También adaptamos las pruebas del controlador a la nueva distribución de responsabilidades.
+
 | Indicador | Resultado |
 | --- | ---: |
 | Tests del Prototipo V1 | 48 |
@@ -221,8 +226,11 @@ Durante HDS-43 incorporamos 64 nuevas pruebas unitarias correspondientes a la re
 | Tests del servicio | 34 |
 | Tests del controlador | 17 |
 | Tests incorporados durante HDS-43 | 64 |
-| Tests aprobados | 112 de 112 |
-| Archivos de pruebas aprobados | 6 de 6 |
+| Tests de esquemas Zod | 29 |
+| Tests del middleware de errores | 6 |
+| Tests incorporados durante HDS-51 | 35 |
+| Tests aprobados | 147 de 147 |
+| Archivos de pruebas aprobados | 8 de 8 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 
@@ -272,6 +280,7 @@ huellas-del-sur-backend/
 ├── src/
 │   ├── assets/
 │   ├── controllers/
+│   ├── dtos/
 │   ├── errors/
 │   ├── interfaces/
 │   ├── middlewares/
@@ -282,10 +291,13 @@ huellas-del-sur-backend/
 │   ├── test/
 │   │   ├── controllers/
 │   │   ├── fixtures/
+│   │   ├── middlewares/
 │   │   ├── repositories/
 │   │   ├── routes/
-│   │   └── services/
+│   │   ├── services/
+│   │   └── validation/
 │   ├── types/
+│   ├── validation/
 │   ├── app.ts
 │   └── server.ts
 ├── .env.example
@@ -302,11 +314,13 @@ Organizamos el proyecto en distintas carpetas para separar las responsabilidades
 ### Arquitectura backend
 
 Durante HDS-43 implementamos una arquitectura por capas en el módulo de refugios.
+Durante HDS-51 consolidamos esta arquitectura mediante la incorporación de DTOs, esquemas Zod y el manejo centralizado de errores.
 
 | Carpeta | Responsabilidad |
 | --- | --- |
 | `assets/` | Recursos gráficos. |
 | `controllers/` | Procesamiento de solicitudes y respuestas HTTP. |
+| `dtos/` | DTOs de entrada inferidos a partir de los esquemas Zod. |
 | `errors/` | Errores personalizados. |
 | `interfaces/` | Contratos entre componentes. |
 | `middlewares/` | Procesamiento transversal de solicitudes y gestión de errores. |
@@ -316,6 +330,7 @@ Durante HDS-43 implementamos una arquitectura por capas en el módulo de refugio
 | `services/` | Lógica de negocio y validaciones. |
 | `test/` | Pruebas automatizadas y fixtures. |
 | `types/` | Tipos e interfaces de TypeScript. |
+| `validation/` | Esquemas Zod para validar datos de entrada. |
 
 El flujo habitual de una solicitud HTTP en el módulo de refugios es el siguiente:
 
@@ -326,6 +341,10 @@ flowchart LR
     C --> D[Service]
     D --> E[Repository]
     E --> F[Datos en memoria]
+    D --> G[Esquemas Zod]
+    G -. DTO validado .-> D
+    C -->|next error| H[Error Handler]
+    H --> I[Respuesta HTTP de error]
 ```
 
 Aplicamos los principios de responsabilidad única (SRP) e inversión de dependencias (DIP), utilizando inyección de dependencias mediante constructores.
@@ -402,14 +421,13 @@ Las variables de entorno de producción se configuran en Render.
 
 | Documento | Descripción |
 | --- | --- |
-| [Contratos iniciales de la API](docs/contratos-api.md) | Diseño inicial de los endpoints de la API. |
+| [Contratos de la API](docs/contratos-api.md) | Diseño inicial de la API y contrato vigente del módulo de refugios. |
 | [Diagrama de entidad-relación](docs/DER-Huellas-del-S.png) | Diagrama de las tablas y sus relaciones. |
 | [Modelo de base de datos](docs/modelo-base-de-datos.dbml) | Diseño de la base de datos en formato DBML. |
 | [Arquitectura backend](docs/arquitectura-backend.md) | Arquitectura por capas, responsabilidades, principios de diseño y convenciones de desarrollo. |
 | [Colección de Postman](docs/postman/) | Solicitudes HTTP para realizar pruebas manuales de la API. |
 
-Los contratos iniciales pueden tener diferencias con los
-endpoints actuales.
+El documento de contratos conserva el diseño inicial de la API e incluye una sección actualizada con el contrato vigente del módulo de refugios.
 
 La base de datos está diseñada, pero todavía no se encuentra
 implementada en el proyecto.
@@ -436,6 +454,22 @@ Durante HDS-43 iniciamos la evolución arquitectónica del backend mediante las 
 - Preservación del Prototipo V1 mediante la rama `release/v1`.
 
 Estas modificaciones buscan mejorar la mantenibilidad, reducir el acoplamiento y facilitar la incorporación de persistencia real, conservando las funcionalidades y los contratos existentes de la API.
+
+### Validaciones y DTOs — HDS-51
+
+Durante HDS-51 continuamos la evolución del backend mediante las siguientes modificaciones:
+
+- Incorporación de Zod como dependencia de producción.
+- Definición de DTOs de alta, edición y filtros de refugios.
+- Inferencia automática de tipos mediante `z.infer`.
+- Sustitución de las validaciones manuales por esquemas Zod.
+- Centralización del manejo de errores en `errorHandler.ts`.
+- Adaptación de las pruebas unitarias del controlador.
+- Eliminación de tipos redundantes.
+- Incorporación de 35 nuevas pruebas unitarias.
+- Conservación de los endpoints y contratos existentes de refugios.
+
+Las verificaciones de ESLint, compilación y los 147 tests automatizados finalizaron correctamente.
 
 ### Mejoras previstas
 

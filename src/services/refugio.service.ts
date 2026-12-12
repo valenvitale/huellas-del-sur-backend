@@ -1,10 +1,18 @@
 import type { IRefugioRepository } from "../interfaces/refugio.repository.interface";
 import type {
     Refugio,
-    RefugioInput,
-    RefugioFiltros,
     RefugiosPaginados
 } from "../types/Refugio";
+import type {
+    CrearRefugioDTO,
+    ActualizarRefugioDTO,
+    FiltrosRefugioDTO
+} from "../dtos/refugio.dto";
+import {
+    crearRefugioSchema,
+    actualizarRefugioSchema,
+    filtrosRefugioSchema
+} from "../validation/refugio.schema";
 import { RefugioError } from "../errors/refugio.error";
 
 export class RefugioService {
@@ -14,103 +22,65 @@ export class RefugioService {
 
     private validarFiltros(
         parametros: Record<string, unknown>
-    ): RefugioFiltros {
-        const {
-            nombre,
-            localidad,
-            page = "1",
-            limit = "10",
-            sortBy = "nombre",
-            order = "asc"
-        } = parametros;
+    ): FiltrosRefugioDTO {
+        const resultado = filtrosRefugioSchema.safeParse(parametros);
 
-        if (
-            (nombre !== undefined && typeof nombre !== "string") ||
-            (localidad !== undefined && typeof localidad !== "string")
-        ) {
-            throw new RefugioError(
-                "Parámetros de búsqueda inválidos",
-                "VALIDACION"
-            );
-        }
+        if (!resultado.success) {
+            const errores = resultado.error.issues;
 
-        const esEnteroPositivo = (valor: unknown): valor is string =>
-            typeof valor === "string" &&
-            /^[1-9]\d*$/.test(valor) &&
-            Number.isSafeInteger(Number(valor));
+            if (errores.some(error =>
+                error.path[0] === "nombre" ||
+                error.path[0] === "localidad"
+            )) {
+                throw new RefugioError(
+                    "Parámetros de búsqueda inválidos",
+                    "VALIDACION"
+                );
+            }
 
-        if (!esEnteroPositivo(page) || !esEnteroPositivo(limit)) {
-            throw new RefugioError(
-                "page y limit deben ser números enteros positivos",
-                "VALIDACION"
-            );
-        }
+            if (errores.some(error =>
+                error.path[0] === "page" ||
+                error.path[0] === "limit"
+            )) {
+                throw new RefugioError(
+                    "page y limit deben ser números enteros positivos",
+                    "VALIDACION"
+                );
+            }
 
-        if (
-            (sortBy !== "nombre" && sortBy !== "localidad") ||
-            (order !== "asc" && order !== "desc")
-        ) {
             throw new RefugioError(
                 "Parámetros de ordenamiento inválidos",
                 "VALIDACION"
             );
         }
 
-        return {
-            nombre,
-            localidad,
-            page: Number(page),
-            limit: Number(limit),
-            sortBy,
-            order
-        };
+        return resultado.data;
     }
 
-    private validarDatos(datos: unknown): RefugioInput {
-        if (typeof datos !== "object" || datos === null) {
+    private validarAlta(datos: unknown): CrearRefugioDTO {
+        const resultado = crearRefugioSchema.safeParse(datos);
+
+        if (!resultado.success) {
             throw new RefugioError(
                 "Datos del refugio inválidos o incompletos",
                 "VALIDACION"
             );
         }
 
-        const {
-            nombre,
-            direccion,
-            localidad,
-            telefono,
-            email,
-            descripcion,
-            estado
-        } = datos as Record<string, unknown>;
+        return resultado.data;
+    }
 
-        const esTextoValido = (valor: unknown): valor is string =>
-            typeof valor === "string" && valor.trim() !== "";
+    private validarEdicion(datos: unknown): ActualizarRefugioDTO {
+        const resultado = actualizarRefugioSchema.safeParse(datos);
 
-        if (
-            !esTextoValido(nombre) ||
-            !esTextoValido(direccion) ||
-            !esTextoValido(localidad) ||
-            !esTextoValido(telefono) ||
-            !esTextoValido(descripcion) ||
-            (email !== undefined && typeof email !== "string") ||
-            (estado !== "activo" && estado !== "inactivo")
-        ) {
+        if (!resultado.success) {
             throw new RefugioError(
                 "Datos del refugio inválidos o incompletos",
                 "VALIDACION"
             );
         }
 
-        return {
-            nombre,
-            direccion,
-            localidad,
-            telefono,
-            descripcion,
-            estado,
-            ...(email !== undefined && { email })
-        };
+        return resultado.data;
     }
 
     async listar(
@@ -177,7 +147,7 @@ export class RefugioService {
     }
 
     async crear(datos: unknown): Promise<Refugio> {
-        const datosValidados = this.validarDatos(datos);
+        const datosValidados = this.validarAlta(datos);
 
         return await this.repository.crear(datosValidados);
     }
@@ -188,7 +158,7 @@ export class RefugioService {
     ): Promise<Refugio> {
         await this.obtenerPorId(id);
 
-        const datosValidados = this.validarDatos(datos);
+        const datosValidados = this.validarEdicion(datos);
 
         const refugio = await this.repository.actualizar(
             id,

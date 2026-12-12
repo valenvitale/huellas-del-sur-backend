@@ -26,6 +26,8 @@ La arquitectura se basa en la separación de responsabilidades mediante capas, l
 
 Durante HDS-43 aplicamos esta arquitectura al módulo de refugios, conservando los endpoints, los contratos de respuesta y las funcionalidades existentes.
 
+Durante HDS-51 ampliamos esta arquitectura mediante la incorporación de DTOs, esquemas de validación Zod y la centralización del manejo de errores en el middleware global.
+
 El módulo de animales conserva por el momento su implementación anterior y será refactorizado progresivamente.
 
 ## 2. Objetivos
@@ -48,6 +50,7 @@ El módulo de animales conserva por el momento su implementación anterior y ser
 | Node.js | Entorno de ejecución del backend. |
 | Express | Gestión de solicitudes HTTP, rutas y middlewares. |
 | TypeScript | Tipado estático y definición de contratos. |
+| Zod | Validación de datos durante la ejecución e inferencia de DTOs. |
 | CORS | Configuración de los orígenes permitidos. |
 | TSX | Ejecución de TypeScript durante el desarrollo. |
 | Vitest | Ejecución de pruebas automatizadas. |
@@ -65,6 +68,8 @@ src/
 ├── assets/
 ├── controllers/
 │   └── refugio.controller.ts
+├── dtos/
+│   └── refugio.dto.ts
 ├── errors/
 │   └── refugio.error.ts
 ├── interfaces/
@@ -84,10 +89,14 @@ src/
 ├── test/
 │   ├── controllers/
 │   ├── fixtures/
+│   ├── middlewares/
 │   ├── repositories/
 │   ├── routes/
-│   └── services/
+│   ├── services/
+│   └── validation/
 ├── types/
+├── validation/
+│   └── refugio.schema.ts
 ├── app.ts
 └── server.ts
 ```
@@ -102,6 +111,7 @@ Esta estructura constituye una base para incorporar progresivamente nuevos módu
 | --- | --- |
 | `assets/` | Recursos gráficos del proyecto. |
 | `controllers/` | Procesamiento de solicitudes y construcción de respuestas HTTP. |
+| `dtos/` | Definición de contratos de entrada inferidos mediante Zod. |
 | `errors/` | Definición de errores personalizados. |
 | `interfaces/` | Contratos entre componentes y capas. |
 | `middlewares/` | Procesamiento transversal de solicitudes y gestión de errores. |
@@ -111,6 +121,7 @@ Esta estructura constituye una base para incorporar progresivamente nuevos módu
 | `services/` | Lógica de negocio, validaciones y coordinación de operaciones. |
 | `test/` | Pruebas automatizadas y fixtures. |
 | `types/` | Tipos, interfaces y estructuras de datos. |
+| `validation/` | Esquemas de validación de datos y parámetros. |
 | `app.ts` | Configuración de la aplicación Express. |
 | `server.ts` | Inicialización del servidor HTTP. |
 
@@ -134,8 +145,7 @@ Sus responsabilidades incluyen:
 - Enviar los datos recibidos al servicio.
 - Construir las respuestas HTTP.
 - Establecer los códigos de estado correspondientes.
-- Traducir los errores conocidos.
-- Delegar los errores inesperados al middleware global.
+- Delegar los errores conocidos e inesperados al middleware global mediante `next(error)`.
 
 ### Service
 
@@ -143,8 +153,9 @@ Los servicios contienen la lógica y las reglas de negocio de las funcionalidade
 
 Sus responsabilidades incluyen:
 
-- Validar los datos de entrada.
-- Validar parámetros de búsqueda, paginación y ordenamiento.
+- Validar los datos de entrada mediante esquemas Zod.
+- Validar parámetros de búsqueda, paginación y ordenamiento mediante esquemas Zod.
+- Utilizar DTOs para representar los datos validados.
 - Aplicar filtros.
 - Ordenar y paginar resultados.
 - Coordinar operaciones CRUD.
@@ -173,6 +184,32 @@ Las interfaces establecen los contratos que deben respetar las implementaciones.
 
 El servicio de refugios depende de `IRefugioRepository`, permitiendo utilizar diferentes implementaciones del repositorio sin modificar el contrato del servicio.
 
+### DTOs
+
+Los DTOs (Data Transfer Objects) definen la estructura de los datos de entrada utilizados por las operaciones del módulo de refugios.
+
+Actualmente utilizamos:
+
+| DTO | Responsabilidad |
+| --- | --- |
+| `CrearRefugioDTO` | Datos validados para crear un refugio. |
+| `ActualizarRefugioDTO` | Datos validados para actualizar un refugio. |
+| `FiltrosRefugioDTO` | Parámetros validados de búsqueda, paginación y ordenamiento. |
+
+Los DTOs se infieren automáticamente mediante `z.infer` a partir de los esquemas Zod, evitando mantener definiciones duplicadas.
+
+### Validation
+
+Los esquemas Zod se encuentran en `src/validation/refugio.schema.ts`.
+
+El servicio utiliza `safeParse()` para validar los datos recibidos antes de ejecutar las operaciones correspondientes.
+
+Cuando los datos son inválidos, el servicio genera un `RefugioError` de tipo `VALIDACION`.
+
+Las operaciones de alta y edición comparten las mismas reglas de validación, debido a que la actualización mediante PUT requiere todos los campos obligatorios.
+
+El tipo `RefugioInput` se conserva como contrato interno del repositorio, evitando que esta capa dependa directamente de los DTOs de la API.
+
 ## 7. Flujo de datos
 
 El flujo habitual de una solicitud HTTP en el módulo de refugios es el siguiente:
@@ -183,12 +220,16 @@ flowchart TD
     B --> C[Controller]
     C --> D[Service]
     D --> E[Repository]
+    D --> H[Esquemas Zod]
+    H -. DTO validado .-> D
     E --> F[Datos en memoria]
     F --> E
     E --> D
     D --> C
     C --> G[Respuesta HTTP]
     G --> A
+    C -->|next error| I[Error Handler]
+    I --> G
 ```
 
 El cliente realiza una solicitud HTTP a la API.
@@ -205,14 +246,18 @@ El resultado se devuelve al controlador, que construye la respuesta HTTP corresp
 flowchart TD
     A[POST refugios] --> B[RefugioController]
     B --> C[RefugioService]
-    C --> D{Datos válidos}
-    D -->|No| E[RefugioError]
-    E --> F[Respuesta 400]
-    D -->|Sí| G[RefugioMockRepository]
-    G --> H[Generar ID]
-    H --> I[Guardar en memoria]
-    I --> J[Devolver refugio]
-    J --> K[Respuesta 201]
+    C --> D[crearRefugioSchema]
+    D --> E{Datos válidos}
+    E -->|No| F[RefugioError]
+    F --> G[Controller]
+    G -->|next error| H[Error Handler]
+    H --> I[Respuesta 400]
+    E -->|Sí| J[CrearRefugioDTO]
+    J --> K[RefugioMockRepository]
+    K --> L[Generar ID]
+    L --> M[Guardar en memoria]
+    M --> N[Devolver refugio]
+    N --> O[Respuesta 201]
 ```
 
 ## 8. Principios de diseño
@@ -245,7 +290,11 @@ Por ejemplo, los métodos de validación del servicio de refugios son privados y
 
 ### DRY
 
-Centralizamos las validaciones de creación y actualización de refugios para evitar duplicaciones.
+Centralizamos las validaciones mediante esquemas Zod y reutilizamos las reglas de creación y actualización de refugios.
+
+La inferencia de DTOs mediante `z.infer` evita duplicar las definiciones de los datos de entrada.
+
+También centralizamos el procesamiento de errores en un único middleware, evitando repetir esta responsabilidad en los controladores.
 
 ### Bajo acoplamiento y alta cohesión
 
@@ -301,11 +350,14 @@ Durante la refactorización distribuimos estas responsabilidades entre las disti
 | `routes/refugios.routes.ts` | Endpoints y composición de dependencias. |
 | `controllers/refugio.controller.ts` | Solicitudes y respuestas HTTP. |
 | `services/refugio.service.ts` | Validaciones, filtros, ordenamiento, paginación y operaciones de negocio. |
+| `dtos/refugio.dto.ts` | DTOs de alta, edición y filtros inferidos desde Zod. |
+| `validation/refugio.schema.ts` | Esquemas de validación de datos y parámetros. |
 | `interfaces/refugio.repository.interface.ts` | Contrato de acceso a datos. |
 | `repositories/refugio.mock.repository.ts` | Implementación del acceso a datos en memoria. |
 | `errors/refugio.error.ts` | Errores personalizados del módulo. |
+| `middlewares/errorHandler.ts` | Procesamiento centralizado de errores HTTP. |
 | `mocks/refugios.mock.ts` | Datos iniciales simulados. |
-| `types/Refugio.ts` | Entidades, datos de entrada, filtros y resultados paginados. |
+| `types/Refugio.ts` | Entidades, contratos internos del repositorio y resultados paginados. |
 
 ### Contrato del repositorio
 
@@ -340,13 +392,21 @@ La refactorización conserva las operaciones CRUD, los filtros por nombre y loca
 
 No incorporamos nuevas funcionalidades ni modificamos intencionalmente los contratos de la API durante esta etapa.
 
+### Evolución mediante HDS-51
+
+Durante HDS-51 sustituimos las validaciones manuales por esquemas Zod, incorporamos DTOs y centralizamos el manejo de errores.
+
+La interfaz del repositorio y su implementación mock se conservaron sin modificaciones.
+
+Los endpoints, códigos HTTP, mensajes y estructuras de respuesta existentes se mantuvieron durante la refactorización.
+
 ## 11. Manejo de errores
 
 El servicio de refugios utiliza una clase de error personalizada denominada `RefugioError`.
 
 Esta clase permite identificar errores de validación y recursos inexistentes sin depender directamente de los códigos HTTP.
 
-El controlador traduce estos errores a las respuestas correspondientes.
+El controlador delega los errores mediante `next(error)` al middleware global `errorHandler.ts`, que se encarga de traducirlos a las respuestas HTTP correspondientes.
 
 | Tipo de error | Código HTTP | Descripción |
 | --- | ---: | --- |
@@ -354,7 +414,13 @@ El controlador traduce estos errores a las respuestas correspondientes.
 | `NO_ENCONTRADO` | 404 | Refugio inexistente. |
 | Error inesperado | 500 | Error interno gestionado por el middleware global. |
 
-Los errores inesperados se delegan mediante `next(error)` al middleware `errorHandler.ts`.
+El middleware centraliza el procesamiento de errores conocidos e inesperados.
+
+Los errores de validación se traducen a respuestas HTTP 400 y los errores de recursos inexistentes a respuestas HTTP 404.
+
+Los errores inesperados sin un código HTTP válido generan una respuesta HTTP 500 con un mensaje genérico.
+
+Los errores de servidor se registran en consola para facilitar su diagnóstico.
 
 Conservamos la estructura general de respuesta de la API:
 
@@ -381,6 +447,8 @@ Las pruebas unitarias verifican las responsabilidades de cada capa de manera ind
 | Repository | Instancias independientes con datos de prueba. |
 | Service | Repositorio simulado mediante `vi.fn()`. |
 | Controller | Métodos del servicio simulados mediante `vi.spyOn()` y objetos HTTP simulados. |
+| Validation | Validación directa de los esquemas Zod mediante `parse()` y `safeParse()`. |
+| Middleware | Simulación de objetos HTTP y verificación de respuestas de error. |
 
 ### Pruebas de integración
 
@@ -397,14 +465,25 @@ Las pruebas existentes del Prototipo V1 fueron conservadas durante la refactoriz
 | `refugio.controller.test.ts` | 17 |
 | **Total** | **64** |
 
+### Pruebas incorporadas durante HDS-51
+
+| Archivo | Cantidad de tests |
+| --- | ---: |
+| `refugio.schema.test.ts` | 29 |
+| `errorHandler.test.ts` | 6 |
+| **Total** | **35** |
+
+También adaptamos seis pruebas existentes del controlador para verificar la delegación de errores mediante `next(error)`.
+
 ### Estado del testing
 
 | Indicador | Resultado |
 | --- | ---: |
 | Tests del Prototipo V1 | 48 |
 | Tests incorporados durante HDS-43 | 64 |
-| Tests aprobados | 112 de 112 |
-| Archivos de pruebas aprobados | 6 de 6 |
+| Tests incorporados durante HDS-51 | 35 |
+| Tests aprobados | 147 de 147 |
+| Archivos de pruebas aprobados | 8 de 8 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 
@@ -412,7 +491,7 @@ Las pruebas existentes del Prototipo V1 fueron conservadas durante la refactoriz
 
 Los fixtures permiten reutilizar datos de prueba y mantener conjuntos de datos controlados.
 
-Actualmente utilizamos `src/test/fixtures/refugios.ts` para las pruebas del repositorio, servicio y controlador.
+Actualmente utilizamos `src/test/fixtures/refugios.ts` para las pruebas del repositorio, servicio, controlador y esquemas de validación.
 
 ### Verificaciones
 
@@ -475,6 +554,10 @@ Sin embargo, la separación de responsabilidades no garantiza por sí misma que 
 
 Actualmente el backend utiliza datos simulados y no cuenta con mecanismos reales de autenticación y autorización.
 
+Durante HDS-51 incorporamos validaciones de entrada mediante Zod en el módulo de refugios y centralizamos el procesamiento de errores.
+
+Estas medidas mejoran el control de los datos recibidos, pero no reemplazan los mecanismos de autenticación, autorización y demás controles de seguridad necesarios para una versión definitiva.
+
 Para la versión definitiva será necesario incorporar:
 
 - Autenticación real.
@@ -493,7 +576,7 @@ El prototipo no está destinado al tratamiento de datos personales reales.
 
 ## 15. Evolución de la arquitectura
 
-La arquitectura implementada durante HDS-43 constituye una base para continuar desarrollando el backend de Huellas del Sur.
+La arquitectura implementada durante HDS-43 y ampliada mediante HDS-51 constituye una base para continuar desarrollando el backend de Huellas del Sur.
 
 Contemplamos las siguientes mejoras futuras:
 
@@ -504,7 +587,7 @@ Contemplamos las siguientes mejoras futuras:
 - Implementar repositorios con persistencia real.
 - Incorporar migraciones y restricciones de integridad.
 - Optimizar los filtros, el ordenamiento y la paginación mediante consultas a la base de datos.
-- Evaluar mecanismos de validación mediante Zod.
+- Extender progresivamente los esquemas Zod y los DTOs a los demás módulos del backend.
 - Incorporar autenticación mediante Supabase Auth.
 - Implementar autorización del lado del servidor.
 - Incorporar almacenamiento de fotografías mediante Supabase Storage.
