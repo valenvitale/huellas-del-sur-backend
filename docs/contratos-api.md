@@ -10,6 +10,12 @@ La API utilizará arquitectura REST y respuestas JSON.
 En el prototipo V1, las operaciones se simularán mediante
 mocks, sin utilizar una base de datos persistente.
 
+Las secciones 1 a 6 corresponden al diseño inicial de los contratos de la API.
+
+La sección 7 documenta el contrato vigente del módulo de refugios después de las refactorizaciones realizadas durante HDS-43 y HDS-51.
+
+En caso de diferencias, la sección 7 representa el comportamiento actualmente implementado para refugios.
+
 **URL base:** `/api`
 
 ## 2. Endpoints REST
@@ -345,3 +351,203 @@ antes de implementar las entidades.
 
 La entidad Animal corresponde a Valentina
 y la entidad Refugio corresponde a Alesio.
+
+## 7. Contrato vigente de refugios — HDS-51
+
+Durante HDS-51 incorporamos DTOs y esquemas Zod para validar los datos de entrada del módulo de refugios, conservando los contratos existentes de la API.
+
+**URL base:** `/api/v1`
+
+### 7.1 Endpoints
+
+| Método | Endpoint | Descripción |
+| --- | --- | --- |
+| GET | `/api/v1/refugios` | Listar refugios. |
+| GET | `/api/v1/refugios/:id` | Obtener un refugio por ID. |
+| POST | `/api/v1/refugios` | Crear un refugio. |
+| PUT | `/api/v1/refugios/:id` | Actualizar un refugio. |
+| DELETE | `/api/v1/refugios/:id` | Eliminar un refugio. |
+
+Actualmente no se encuentra implementado el método PATCH.
+
+### 7.2 DTOs y esquemas de validación
+
+| DTO | Esquema Zod |
+| --- | --- |
+| `CrearRefugioDTO` | `crearRefugioSchema` |
+| `ActualizarRefugioDTO` | `actualizarRefugioSchema` |
+| `FiltrosRefugioDTO` | `filtrosRefugioSchema` |
+
+Los DTOs se definen en `src/dtos/refugio.dto.ts`.
+
+Los esquemas se encuentran en `src/validation/refugio.schema.ts`.
+
+### 7.3 Datos de alta y edición
+
+| Campo | Tipo | Obligatorio | Validación |
+| --- | --- | --- | --- |
+| nombre | string | Sí | Texto no vacío. |
+| direccion | string | Sí | Texto no vacío. |
+| localidad | string | Sí | Texto no vacío. |
+| telefono | string | Sí | Texto no vacío. |
+| email | string | No | Debe ser texto si se proporciona. |
+| descripcion | string | Sí | Texto no vacío. |
+| estado | string | Sí | activo o inactivo. |
+
+Los campos obligatorios de texto no pueden contener únicamente espacios.
+
+El identificador es generado por el backend.
+
+Los campos ajenos al esquema se descartan durante la validación.
+
+Las operaciones POST y PUT utilizan las mismas reglas de validación.
+
+Actualmente no se verifica un formato específico de email o teléfono.
+
+**Ejemplo de cuerpo JSON:**
+
+```json
+{
+    "nombre": "Patitas Felices",
+    "direccion": "Sarmiento 500",
+    "localidad": "Bahía Blanca",
+    "telefono": "2911234567",
+    "email": "contacto@ejemplo.com",
+    "descripcion": "Refugio dedicado al rescate de animales",
+    "estado": "activo"
+}
+```
+
+### 7.4 Filtros, paginación y ordenamiento
+
+Todos los parámetros de consulta son opcionales.
+
+| Parámetro | Tipo recibido | Valor predeterminado |
+| --- | --- | --- |
+| nombre | string | Sin filtro |
+| localidad | string | Sin filtro |
+| page | string numérico | 1 |
+| limit | string numérico | 10 |
+| sortBy | nombre o localidad | nombre |
+| order | asc o desc | asc |
+
+Reglas de validación:
+
+- Los filtros nombre y localidad deben ser textos.
+- page y limit deben representar números enteros positivos seguros.
+- page y limit se convierten a números después de la validación.
+- No se aceptan valores decimales, negativos o iguales a cero.
+- No se aceptan parámetros repetidos en forma de arrays.
+- sortBy y order deben respetar los valores permitidos.
+- Actualmente no existe un límite máximo específico de 100 registros por página.
+
+**Ejemplo de consulta:**
+
+```http
+GET /api/v1/refugios?localidad=Bahia&page=1&limit=2&sortBy=nombre&order=asc
+```
+
+### 7.5 Estructura de respuesta
+
+Las respuestas utilizan la estructura general:
+
+```json
+{
+    "msg": "Mensaje de respuesta",
+    "code": 200,
+    "data": {}
+}
+```
+
+**Listado de refugios — HTTP 200:**
+
+```json
+{
+    "msg": "Refugios obtenidos correctamente",
+    "code": 200,
+    "data": {
+        "refugios": [],
+        "pagination": {
+            "page": 1,
+            "limit": 10,
+            "total": 0,
+            "totalPages": 0
+        }
+    }
+}
+```
+
+**Detalle de refugio — HTTP 200:**
+
+```json
+{
+    "msg": "Refugio obtenido correctamente",
+    "code": 200,
+    "data": {
+        "refugio": {
+            "id": "1",
+            "nombre": "Patitas Felices",
+            "direccion": "Sarmiento 500",
+            "localidad": "Bahía Blanca",
+            "telefono": "2911234567",
+            "descripcion": "Refugio dedicado al rescate de animales",
+            "estado": "activo"
+        }
+    }
+}
+```
+
+Las operaciones POST y PUT devuelven el refugio creado o actualizado dentro de `data.refugio`.
+
+POST devuelve HTTP 201 y PUT devuelve HTTP 200.
+
+**Eliminación exitosa — HTTP 200:**
+
+```json
+{
+    "msg": "Refugio eliminado correctamente",
+    "code": 200,
+    "data": null
+}
+```
+
+### 7.6 Respuestas de error
+
+Los errores se procesan mediante el middleware global `errorHandler.ts`.
+
+| Código HTTP | Mensaje |
+| --- | --- |
+| 400 | Datos del refugio inválidos o incompletos |
+| 400 | Parámetros de búsqueda inválidos |
+| 400 | page y limit deben ser números enteros positivos |
+| 400 | Parámetros de ordenamiento inválidos |
+| 404 | Refugio no encontrado |
+| 500 | Error interno del servidor |
+
+**Ejemplo de error de validación:**
+
+```json
+{
+    "msg": "Datos del refugio inválidos o incompletos",
+    "code": 400,
+    "data": null
+}
+```
+
+**Ejemplo de recurso inexistente:**
+
+```json
+{
+    "msg": "Refugio no encontrado",
+    "code": 404,
+    "data": null
+}
+```
+
+En las operaciones PUT se comprueba primero la existencia del refugio y posteriormente se validan los datos recibidos.
+
+### 7.7 Compatibilidad
+
+La incorporación de DTOs y Zod no modifica los endpoints existentes ni las estructuras de respuesta del módulo de refugios.
+
+Los cambios corresponden a la organización interna, validación de entradas y centralización del manejo de errores.

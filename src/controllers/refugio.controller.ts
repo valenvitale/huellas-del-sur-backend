@@ -1,31 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
 import { RefugioService } from "../services/refugio.service";
-import { RefugioError } from "../errors/refugio.error";
 
 export class RefugioController {
     constructor(
         private readonly service: RefugioService
     ) {}
-
-    private manejarError(
-        error: unknown,
-        res: Response,
-        next: NextFunction
-    ): void {
-        if (error instanceof RefugioError) {
-            const code = error.tipo === "VALIDACION" ? 400 : 404;
-
-            res.status(code).json({
-                msg: error.message,
-                code,
-                data: null
-            });
-
-            return;
-        }
-
-        next(error);
-    }
 
     listar = async (
         req: Request,
@@ -41,7 +20,7 @@ export class RefugioController {
                 data: resultado
             });
         } catch (error) {
-            this.manejarError(error, res, next);
+            next(error);
         }
     };
 
@@ -63,7 +42,7 @@ export class RefugioController {
                 }
             });
         } catch (error) {
-            this.manejarError(error, res, next);
+            next(error);
         }
     };
 
@@ -83,7 +62,7 @@ export class RefugioController {
                 }
             });
         } catch (error) {
-            this.manejarError(error, res, next);
+            next(error);
         }
     };
 
@@ -108,7 +87,7 @@ export class RefugioController {
                 }
             });
         } catch (error) {
-            this.manejarError(error, res, next);
+            next(error);
         }
     };
 
@@ -128,7 +107,7 @@ export class RefugioController {
                 data: null
             });
         } catch (error) {
-            this.manejarError(error, res, next);
+            next(error);
         }
     };
 }
