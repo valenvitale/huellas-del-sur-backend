@@ -14,7 +14,9 @@ Las secciones 1 a 6 corresponden al diseño inicial de los contratos de la API.
 
 La sección 7 documenta el contrato vigente del módulo de refugios después de las refactorizaciones realizadas durante HDS-43 y HDS-51.
 
-En caso de diferencias, la sección 7 representa el comportamiento actualmente implementado para refugios.
+La sección 8 documenta las protecciones HTTP transversales incorporadas durante HDS-108.
+
+En caso de diferencias con el diseño inicial, la sección 7 representa el contrato funcional de refugios y la sección 8 complementa dicho contrato con las reglas de seguridad HTTP vigentes en el código.
 
 **URL base:** `/api`
 
@@ -551,3 +553,119 @@ En las operaciones PUT se comprueba primero la existencia del refugio y posterio
 La incorporación de DTOs y Zod no modifica los endpoints existentes ni las estructuras de respuesta del módulo de refugios.
 
 Los cambios corresponden a la organización interna, validación de entradas y centralización del manejo de errores.
+
+## 8. Seguridad HTTP — HDS-108
+
+Durante HDS-108 incorporamos cabeceras de seguridad mediante Helmet, reforzamos CORS, establecimos límites de solicitudes y sanitizamos los errores HTTP inesperados.
+
+Estas medidas se aplican de manera transversal y conservan los endpoints y las estructuras de respuesta funcionales existentes. Las solicitudes pueden recibir nuevas respuestas de error antes de alcanzar la lógica de negocio.
+
+### 8.1 Cabeceras HTTP de seguridad
+
+Helmet se aplica globalmente, incluyendo las respuestas de error. Entre las cabeceras de seguridad se incluyen `Content-Security-Policy`, `X-Content-Type-Options` y `X-Frame-Options`. También se elimina la cabecera `X-Powered-By`.
+
+### 8.2 Configuración de CORS
+
+| Propiedad | Valor |
+| --- | --- |
+| Orígenes autorizados | Lista definida mediante `CORS_ORIGIN`, separada por comas. |
+| Origen predeterminado | `http://localhost:5173` |
+| Métodos permitidos por CORS | GET, HEAD, POST, PUT, DELETE y OPTIONS. |
+| Cabeceras de solicitud permitidas | Content-Type y Authorization. |
+| Credenciales CORS | Deshabilitadas. |
+| Caché de preflight | 600 segundos. |
+
+Las solicitudes preflight gestionadas por CORS reciben HTTP 204 sin cuerpo y finalizan antes de los limitadores. Para un origen no autorizado no se devuelve la cabecera `Access-Control-Allow-Origin` correspondiente.
+
+CORS controla el acceso del navegador a las respuestas; no impide por sí mismo que una solicitud llegue al servidor. Las solicitudes sin cabecera `Origin`, como las realizadas desde Postman, pueden acceder a la API.
+
+La lista de métodos permitidos por CORS no implica que todos esos métodos estén implementados en cada endpoint. CORS no sustituye la autenticación ni la autorización.
+
+### 8.3 Límites de solicitudes
+
+Los límites se aplican mediante express-rate-limit en ventanas de 60 segundos, utilizando la IP del cliente como base de identificación.
+
+| Recurso | Endpoints | Métodos | Solicitudes por ventana |
+| --- | --- | --- | ---: |
+| Health | `/api/health`, `/api/v1/health` | GET, HEAD | 120 |
+| Refugios | `/api/v1/refugios` y sus subrutas | GET, HEAD | 100 |
+| Refugios | `/api/v1/refugios` y sus subrutas | POST, PUT, DELETE | 20 |
+| Animales | `/api/v1/animales` y sus subrutas | GET, HEAD | 100 |
+| Animales | `/api/v1/animales` y sus subrutas | POST, PUT, DELETE | 20 |
+
+Los endpoints de salud comparten un mismo limitador. Los limitadores de lectura y escritura son independientes para cada recurso. Los límites son compartidos entre las rutas del mismo recurso y tipo de operación, no por cada identificador individual.
+
+Los limitadores se ejecutan antes del procesamiento del cuerpo JSON en animales y refugios. Las solicitudes contabilizadas incluyen aquellas que posteriormente reciben errores de validación.
+
+### 8.4 Respuesta por exceso de solicitudes
+
+Código HTTP: 429 Too Many Requests.
+
+```json
+{
+    "msg": "Demasiadas solicitudes. Intente nuevamente más tarde",
+    "code": 429,
+    "data": null
+}
+```
+
+| Cabecera | Finalidad |
+| --- | --- |
+| `RateLimit` | Información sobre el límite aplicable y su disponibilidad. |
+| `RateLimit-Policy` | Información sobre la política de limitación. |
+| `Retry-After` | Tiempo de espera en segundos antes de reintentar, en la respuesta 429 del limitador. |
+
+Se utiliza el formato `draft-8` para las cabeceras estándar de express-rate-limit. Las cabeceras antiguas `X-RateLimit-*` están deshabilitadas.
+
+El cliente debe evitar reintentos inmediatos cuando recibe HTTP 429 y respetar el tiempo de espera indicado. Las cabeceras de limitación no se exponen explícitamente mediante CORS al código JavaScript de otro origen; el navegador puede mostrar el estado y el cuerpo de la respuesta cuando el origen está autorizado.
+
+### 8.5 Manejo seguro de errores HTTP
+
+El middleware global `errorHandler.ts` conserva los mensajes de dominio controlados de `RefugioError` documentados en la sección 7.6.
+
+Para los demás errores recibidos por el middleware, se conserva el código HTTP cuando es un entero válido entre 400 y 599. En caso contrario se utiliza HTTP 500.
+
+| Código HTTP | Mensaje seguro |
+| --- | --- |
+| 400 | Solicitud inválida |
+| 401 | No autorizado |
+| 403 | Acceso denegado |
+| 404 | Recurso no encontrado |
+| 413 | Solicitud demasiado grande |
+| 429 | Demasiadas solicitudes |
+| Otros errores 4xx | Error en la solicitud |
+| Errores 5xx | Error interno del servidor |
+
+**Ejemplo de error interno — HTTP 500:**
+
+```json
+{
+    "msg": "Error interno del servidor",
+    "code": 500,
+    "data": null
+}
+```
+
+Los mensajes internos de errores inesperados no se devuelven al cliente. Los errores 5xx gestionados por este middleware se registran únicamente mediante un mensaje genérico y su código HTTP, sin registrar el objeto de error completo.
+
+La respuesta 429 generada directamente por el limitador utiliza el mensaje indicado en la sección 8.4, mientras que un error 429 recibido por el middleware global utiliza el mensaje de la tabla anterior.
+
+Los códigos 401 y 403 describen el tratamiento de errores en el middleware; no implican que exista autenticación o autorización real en el prototipo.
+
+### 8.6 Configuración del proxy inverso y limitaciones
+
+La variable `TRUST_PROXY_HOPS` configura la cantidad de saltos de proxy inverso en los que Express confía. Su valor predeterminado es 0 para desarrollo local.
+
+La configuración efectiva en Render debe validarse antes de considerar comprobada la identificación de clientes y la limitación por IP en producción.
+
+Los contadores se almacenan en memoria, se reinician al reiniciar el servidor y no se comparten entre distintas instancias de la aplicación.
+
+### 8.7 Validación y compatibilidad
+
+Las protecciones de HDS-108 se verificaron localmente mediante 14 pruebas de integración de seguridad HTTP y 4 nuevas pruebas unitarias del middleware de errores.
+
+El backend finalizó las verificaciones con 165 tests aprobados en 9 archivos, sin errores de ESLint ni de compilación. La auditoría final mediante `npm audit` informó cero vulnerabilidades detectadas.
+
+La validación efectiva en producción queda pendiente del despliegue y de la comprobación de la configuración del proxy inverso.
+
+Para consultar la arquitectura y las evidencias de seguridad, ver [Arquitectura backend](arquitectura-backend.md) y [Seguridad HTTP](seguridad-http.md).
