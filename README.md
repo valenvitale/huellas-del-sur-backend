@@ -471,6 +471,25 @@ Durante HDS-51 continuamos la evolución del backend mediante las siguientes mod
 
 Las verificaciones de ESLint, compilación y los 147 tests automatizados finalizaron correctamente.
 
+### Testing y documentación de refugios — HDS-47
+
+Durante HDS-47 realizamos una revisión de las pruebas automatizadas y de la documentación del módulo de refugios.
+
+Las actividades incluyeron:
+
+- Revisión de las pruebas unitarias del repositorio, servicio y controlador.
+- Verificación de la utilización de repositorios simulados mediante inyección de dependencias.
+- Revisión de las pruebas de integración con Supertest.
+- Comprobación de las operaciones CRUD, filtros, paginación, validaciones y recursos inexistentes.
+- Comparación de los contratos HTTP entre las ramas `release/v1` y `dev`.
+- Verificación de que las 18 pruebas originales de integración de refugios se conservaron sin modificaciones.
+- Ampliación de la documentación de SRP, DIP, Repository e inyección de dependencias mediante ejemplos de testing.
+- Verificación de los 147 tests existentes, ESLint y compilación.
+
+No fue necesario incorporar nuevas pruebas ni modificar el código de producción del backend, debido a que las pruebas existentes satisfacen los criterios de testing establecidos para esta tarea.
+
+El detalle de la revisión se encuentra documentado en [Arquitectura backend](docs/arquitectura-backend.md).
+
 ### Mejoras previstas
 
 Para la versión definitiva tenemos previsto:

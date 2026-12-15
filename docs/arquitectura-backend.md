@@ -339,6 +339,37 @@ Esta decisión facilita la incorporación futura de operaciones asíncronas de a
 
 La implementación futura deberá respetar los contratos existentes y podrá requerir adaptaciones para optimizar las consultas, los filtros y la paginación.
 
+### Sustitución de dependencias durante las pruebas
+
+La inversión e inyección de dependencias permiten probar la lógica de negocio del servicio de refugios sin utilizar el repositorio concreto de la aplicación.
+
+Durante las pruebas unitarias del servicio se utiliza una implementación simulada de `IRefugioRepository` mediante funciones de Vitest.
+
+El siguiente ejemplo simplificado representa esta estrategia:
+
+```typescript
+const repositoryMock: IRefugioRepository = {
+    listar: vi.fn(),
+    obtenerPorId: vi.fn(),
+    crear: vi.fn(),
+    actualizar: vi.fn(),
+    eliminar: vi.fn()
+};
+
+const service = new RefugioService(repositoryMock);
+```
+
+Este ejemplo permite identificar los principios y patrones aplicados:
+
+- **SRP:** el servicio contiene la lógica de negocio y el repositorio se encarga del acceso a datos.
+- **DIP:** el servicio depende de la interfaz `IRefugioRepository` y no de una implementación concreta.
+- **Repository:** las operaciones de acceso a datos se encuentran encapsuladas detrás de un contrato.
+- **Inyección de dependencias:** el repositorio se proporciona al servicio mediante su constructor.
+
+La sustitución del repositorio permite controlar los resultados de las operaciones, simular recursos inexistentes y verificar las reglas de negocio de manera aislada.
+
+Esta estrategia facilita la incorporación futura de repositorios con persistencia real sin acoplar directamente la lógica de negocio al mecanismo de almacenamiento.
+
 ## 10. Refactorización del módulo de refugios
 
 Antes de HDS-43, el archivo `refugios.routes.ts` concentraba la definición de endpoints, las validaciones, las operaciones de acceso a datos y la construcción de respuestas HTTP.
@@ -474,6 +505,30 @@ Las pruebas existentes del Prototipo V1 fueron conservadas durante la refactoriz
 | **Total** | **35** |
 
 También adaptamos seis pruebas existentes del controlador para verificar la delegación de errores mediante `next(error)`.
+
+### Revisión de pruebas de regresión durante HDS-47
+
+Durante HDS-47 revisamos las pruebas unitarias y de integración existentes del módulo de refugios para verificar su adecuación a la arquitectura refactorizada.
+
+| Archivo | Cantidad de tests | Cobertura principal |
+| --- | ---: | --- |
+| `refugio.mock.repository.test.ts` | 13 | Operaciones CRUD y acceso a datos en memoria. |
+| `refugio.service.test.ts` | 34 | Lógica de negocio, validaciones y repositorios simulados. |
+| `refugio.controller.test.ts` | 17 | Respuestas HTTP y delegación de errores. |
+| `refugio.schema.test.ts` | 29 | Validación de datos y parámetros mediante Zod. |
+| `errorHandler.test.ts` | 6 | Procesamiento centralizado de errores. |
+| `refugios.test.ts` | 18 | Integración de endpoints mediante Supertest. |
+| **Total de pruebas relacionadas** | **117** | |
+
+Verificamos que las pruebas existentes cubren los criterios de testing establecidos para HDS-47, por lo que no fue necesario incorporar nuevos casos en el backend.
+
+También comprobamos mediante Git que el archivo `src/test/routes/refugios.test.ts` no presenta modificaciones respecto de la rama `release/v1`.
+
+La comparación entre las implementaciones de `release/v1` y `dev` permitió verificar la conservación de los endpoints, códigos HTTP, estructuras de respuesta, filtros, ordenamiento, paginación y reglas de validación revisadas.
+
+Las pruebas existentes finalizaron correctamente, con un total de 147 tests aprobados distribuidos en 8 archivos de pruebas.
+
+Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garantizar la ausencia de regresiones en comportamientos no cubiertos por las pruebas. La centralización de errores inesperados puede modificar respuestas fuera de los casos de negocio revisados.
 
 ### Estado del testing
 
