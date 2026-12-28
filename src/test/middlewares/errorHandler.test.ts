@@ -87,7 +87,10 @@ describe("errorHandler", () => {
                 data: null
             });
 
-            expect(consoleSpy).toHaveBeenCalledWith(error);
+            expect(consoleSpy).toHaveBeenCalledWith(
+                "Error interno del servidor",
+                { status: 500 }
+            );
         } finally {
             consoleSpy.mockRestore();
         }
@@ -128,5 +131,111 @@ describe("errorHandler", () => {
         expect(next).not.toHaveBeenCalled();
         expect(res.status).toHaveBeenCalledTimes(1);
         expect(res.json).toHaveBeenCalledTimes(1);
+    });
+
+    it("No debe exponer datos sensibles en los logs ni en la respuesta", () => {
+        const consoleSpy = vi.spyOn(console, "error")
+            .mockImplementation(() => {});
+
+        try {
+            const error = new Error(
+                "Error de conexión. password=clave-secreta"
+            );
+
+            errorHandler(error, req, res, next);
+
+            expect(res.status).toHaveBeenCalledWith(500);
+
+            expect(res.json).toHaveBeenCalledWith({
+                msg: "Error interno del servidor",
+                code: 500,
+                data: null
+            });
+
+            expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+                "Error interno del servidor",
+                { status: 500 }
+            );
+
+            expect(JSON.stringify(consoleSpy.mock.calls))
+                .not.toContain("clave-secreta");
+
+            expect(JSON.stringify(vi.mocked(res.json).mock.calls))
+                .not.toContain("clave-secreta");
+        } finally {
+            consoleSpy.mockRestore();
+        }
+    });
+
+    it("Debe ocultar mensajes internos de otros errores 5xx", () => {
+        const consoleSpy = vi.spyOn(console, "error")
+            .mockImplementation(() => {});
+
+        try {
+            const error = {
+                status: 503,
+                message: "Servicio no disponible. token=token-secreto"
+            };
+
+            errorHandler(error, req, res, next);
+
+            expect(res.status).toHaveBeenCalledWith(503);
+
+            expect(res.json).toHaveBeenCalledWith({
+                msg: "Error interno del servidor",
+                code: 503,
+                data: null
+            });
+
+            expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+                "Error interno del servidor",
+                { status: 503 }
+            );
+        } finally {
+            consoleSpy.mockRestore();
+        }
+    });
+
+    it("Debe sanitizar los mensajes de errores HTTP 4xx", () => {
+        const consoleSpy = vi.spyOn(console, "error")
+            .mockImplementation(() => {});
+
+        try {
+            const error = {
+                status: 400,
+                message: "Solicitud inválida. token=token-secreto"
+            };
+
+            errorHandler(error, req, res, next);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+
+            expect(res.json).toHaveBeenCalledWith({
+                msg: "Solicitud inválida",
+                code: 400,
+                data: null
+            });
+
+            expect(consoleSpy).not.toHaveBeenCalled();
+        } finally {
+            consoleSpy.mockRestore();
+        }
+    });
+
+    it("Debe devolver un mensaje seguro ante errores 4xx no contemplados", () => {
+        const error = {
+            status: 422,
+            message: "Información interna de validación"
+        };
+
+        errorHandler(error, req, res, next);
+
+        expect(res.status).toHaveBeenCalledWith(422);
+
+        expect(res.json).toHaveBeenCalledWith({
+            msg: "Error en la solicitud",
+            code: 422,
+            data: null
+        });
     });
 });
