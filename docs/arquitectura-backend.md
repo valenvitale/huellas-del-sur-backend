@@ -748,8 +748,8 @@ Las 18 nuevas pruebas finalizaron correctamente, conservando las 147 pruebas ant
 | Tests incorporados durante HDS-51 | 35 |
 | Tests incorporados durante HDS-42 | 108 |
 | Tests incorporados durante HDS-108 | 18 |
-| Total de tests esperados tras la integración | 273 |
-| Total de archivos de pruebas esperados | 12 |
+| Tests aprobados | 273 de 273 |
+| Archivos de pruebas aprobados | 12 de 12 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 | Vulnerabilidades detectadas mediante npm audit | 0 |

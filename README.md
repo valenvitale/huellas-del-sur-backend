@@ -265,8 +265,8 @@ Durante HDS-108 incorporamos 18 nuevas pruebas automatizadas para verificar la c
 | Nuevos tests de protección de datos sensibles | 4 |
 | Tests actuales del middleware de errores | 10 |
 | Tests incorporados durante HDS-108 | 18 |
-| Total de tests esperados tras la integración | 273 |
-| Total de archivos de pruebas esperados | 12 |
+| Tests aprobados | 273 de 273 |
+| Archivos de pruebas aprobados | 12 de 12 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 | Vulnerabilidades detectadas mediante npm audit | 0 |
