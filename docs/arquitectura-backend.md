@@ -11,7 +11,7 @@
 7. [Flujo de datos](#7-flujo-de-datos)
 8. [Principios de diseño](#8-principios-de-diseño)
 9. [Inyección de dependencias](#9-inyección-de-dependencias)
-10. [Refactorización del módulo de refugios](#10-refactorización-del-módulo-de-refugios)
+10. [Refactorización de los módulos](#10-refactorización-de-los-módulos)
 11. [Manejo de errores](#11-manejo-de-errores)
 12. [Pruebas y calidad del código](#12-pruebas-y-calidad-del-código)
 13. [Convenciones de desarrollo](#13-convenciones-de-desarrollo)
@@ -26,9 +26,9 @@ La arquitectura se basa en la separación de responsabilidades mediante capas, l
 
 Durante HDS-43 aplicamos esta arquitectura al módulo de refugios, conservando los endpoints, los contratos de respuesta y las funcionalidades existentes.
 
-Durante HDS-51 ampliamos esta arquitectura mediante la incorporación de DTOs, esquemas de validación Zod y la centralización del manejo de errores en el middleware global.
+Durante HDS-51 ampliamos la arquitectura del módulo de refugios mediante la incorporación de DTOs, esquemas de validación Zod y la centralización de sus errores en el middleware global.
 
-El módulo de animales conserva por el momento su implementación anterior y será refactorizado progresivamente.
+Durante HDS-42 aplicamos la misma arquitectura por capas al módulo de animales, conservando los endpoints y el comportamiento del prototipo. En HDS-48 documentamos esta incorporación. Los DTOs formales y los esquemas Zod de animales quedan pendientes de HDS-50.
 
 ## 2. Objetivos
 
@@ -67,12 +67,15 @@ Actualmente utilizamos datos simulados almacenados en memoria. PostgreSQL y Sequ
 src/
 ├── assets/
 ├── controllers/
+│   ├── animal.controller.ts
 │   └── refugio.controller.ts
 ├── dtos/
 │   └── refugio.dto.ts
 ├── errors/
+│   ├── animal.error.ts
 │   └── refugio.error.ts
 ├── interfaces/
+│   ├── animal.repository.interface.ts
 │   └── refugio.repository.interface.ts
 ├── middlewares/
 │   └── errorHandler.ts
@@ -80,11 +83,13 @@ src/
 │   ├── animales.mock.ts
 │   └── refugios.mock.ts
 ├── repositories/
+│   ├── animal.mock.repository.ts
 │   └── refugio.mock.repository.ts
 ├── routes/
 │   ├── animales.routes.ts
 │   └── refugios.routes.ts
 ├── services/
+│   ├── animal.service.ts
 │   └── refugio.service.ts
 ├── test/
 │   ├── controllers/
@@ -131,9 +136,7 @@ Esta estructura constituye una base para incorporar progresivamente nuevos módu
 
 Las rutas definen los endpoints disponibles y los vinculan con los métodos correspondientes del controlador.
 
-En el módulo de refugios también se encargan de crear las instancias necesarias y componer las dependencias.
-
-En el módulo de refugios, las rutas no contienen directamente las validaciones, las reglas de negocio ni las operaciones de acceso a datos.
+En ambos módulos también se encargan de crear las instancias necesarias y componer las dependencias. Las rutas no contienen directamente las validaciones, las reglas de negocio ni las operaciones de acceso a datos.
 
 ### Controller
 
@@ -145,7 +148,7 @@ Sus responsabilidades incluyen:
 - Enviar los datos recibidos al servicio.
 - Construir las respuestas HTTP.
 - Establecer los códigos de estado correspondientes.
-- Delegar los errores conocidos e inesperados al middleware global mediante `next(error)`.
+- Gestionar los errores de acuerdo con el módulo: Refugios delega los errores mediante `next(error)`; Animales responde los errores de negocio conocidos y delega los inesperados al middleware global.
 
 ### Service
 
@@ -153,9 +156,8 @@ Los servicios contienen la lógica y las reglas de negocio de las funcionalidade
 
 Sus responsabilidades incluyen:
 
-- Validar los datos de entrada mediante esquemas Zod.
-- Validar parámetros de búsqueda, paginación y ordenamiento mediante esquemas Zod.
-- Utilizar DTOs para representar los datos validados.
+- Validar los datos de entrada y los parámetros de búsqueda, paginación y ordenamiento.
+- Utilizar esquemas Zod y DTOs en Refugios y validaciones manuales con tipos internos en Animales hasta HDS-50.
 - Aplicar filtros.
 - Ordenar y paginar resultados.
 - Coordinar operaciones CRUD.
@@ -176,13 +178,13 @@ Sus responsabilidades incluyen:
 - Eliminar registros.
 - Gestionar los identificadores según el mecanismo de persistencia.
 
-Actualmente utilizamos un repositorio mock que trabaja con datos almacenados en memoria.
+Actualmente ambos módulos utilizan repositorios mock que trabajan con datos almacenados en memoria.
 
 ### Interfaces
 
 Las interfaces establecen los contratos que deben respetar las implementaciones.
 
-El servicio de refugios depende de `IRefugioRepository`, permitiendo utilizar diferentes implementaciones del repositorio sin modificar el contrato del servicio.
+El servicio de refugios depende de `IRefugioRepository` y el de animales depende de `IAnimalRepository`. Animales también utiliza las operaciones de lectura necesarias de `IRefugioRepository`. Estas abstracciones permiten sustituir las implementaciones respetando sus contratos.
 
 ### DTOs
 
@@ -276,6 +278,10 @@ Los servicios dependen de abstracciones y no directamente de implementaciones co
 
 Esto permite sustituir la implementación del repositorio respetando su contrato.
 
+### Segregación de interfaces (ISP)
+
+En Animales utilizamos `Pick<IRefugioRepository, "listar" | "obtenerPorId">` para depender únicamente de las operaciones de lectura de refugios que necesita el servicio. No necesita conocer las operaciones de alta, edición ni eliminación de refugios.
+
 ### Inyección de dependencias (DI)
 
 Las dependencias se proporcionan mediante los constructores de las clases.
@@ -294,7 +300,7 @@ Centralizamos las validaciones mediante esquemas Zod y reutilizamos las reglas d
 
 La inferencia de DTOs mediante `z.infer` evita duplicar las definiciones de los datos de entrada.
 
-También centralizamos el procesamiento de errores en un único middleware, evitando repetir esta responsabilidad en los controladores.
+En Refugios centralizamos el procesamiento de errores en el middleware global. En Animales reutilizamos las validaciones de alta y edición, la construcción del catálogo y el manejo de errores conocidos mediante métodos privados.
 
 ### Bajo acoplamiento y alta cohesión
 
@@ -370,7 +376,9 @@ La sustitución del repositorio permite controlar los resultados de las operacio
 
 Esta estrategia facilita la incorporación futura de repositorios con persistencia real sin acoplar directamente la lógica de negocio al mecanismo de almacenamiento.
 
-## 10. Refactorización del módulo de refugios
+## 10. Refactorización de los módulos
+
+### Módulo de refugios — HDS-43
 
 Antes de HDS-43, el archivo `refugios.routes.ts` concentraba la definición de endpoints, las validaciones, las operaciones de acceso a datos y la construcción de respuestas HTTP.
 
@@ -431,6 +439,67 @@ La interfaz del repositorio y su implementación mock se conservaron sin modific
 
 Los endpoints, códigos HTTP, mensajes y estructuras de respuesta existentes se mantuvieron durante la refactorización.
 
+### Módulo de animales — HDS-42
+
+Antes de HDS-42, `animales.routes.ts` concentraba las rutas, las validaciones, los filtros, la paginación, el acceso a los datos y la construcción de respuestas HTTP. Distribuimos estas responsabilidades siguiendo las convenciones del módulo de refugios.
+
+| Archivo | Responsabilidad |
+| --- | --- |
+| `routes/animales.routes.ts` | Endpoints y composición de dependencias. |
+| `controllers/animal.controller.ts` | Solicitudes, respuestas y manejo de errores conocidos. |
+| `services/animal.service.ts` | Validaciones manuales, normalización, filtros, ordenamiento, paginación y construcción del catálogo. |
+| `interfaces/animal.repository.interface.ts` | Contrato de acceso a datos. |
+| `repositories/animal.mock.repository.ts` | Operaciones CRUD, identificadores y fechas en memoria. |
+| `errors/animal.error.ts` | Errores de negocio del módulo. |
+| `types/Animal.ts` | Entidad Animal, AnimalCatalogo, AnimalInput y AnimalesPaginados. |
+| `mocks/animales.mock.ts` | Datos iniciales simulados. |
+
+`AnimalInput` excluye el identificador y las fechas administradas por el repositorio mediante `Omit`. El servicio valida los datos recibidos y construye explícitamente los campos permitidos. Los DTOs formales y Zod corresponden a HDS-50.
+
+#### Composición de dependencias
+
+```typescript
+const repository = new AnimalMockRepository(animalesMock);
+const refugiosRepository = new RefugioMockRepository(refugiosMock);
+const service = new AnimalService(repository, refugiosRepository);
+const controller = new AnimalController(service);
+```
+
+`AnimalService` depende de `IAnimalRepository` y de `Pick<IRefugioRepository, "listar" | "obtenerPorId">`. El segundo contrato permite validar el refugio asociado, filtrar por localidad y construir la información del catálogo sin acceder directamente a los mocks.
+
+```mermaid
+flowchart TD
+    A[Cliente HTTP] --> B[animales.routes.ts]
+    B --> C[AnimalController]
+    C --> D[AnimalService]
+    D --> E[IAnimalRepository]
+    F[AnimalMockRepository] -. Implementa .-> E
+    F --> G[animalesMock]
+    D --> H[Lecturas de IRefugioRepository]
+    I[RefugioMockRepository] -. Implementa .-> H
+    I --> J[refugiosMock]
+    C -->|AnimalError| K[Respuesta 400 o 404]
+    C -->|Error inesperado| L[Error Handler]
+```
+
+Ambos módulos utilizan el mismo arreglo `refugiosMock`. Aunque las instancias del repositorio son distintas, comparten la referencia de los datos en memoria. Los cambios realizados en Refugios se reflejan en el catálogo de Animales mientras se ejecuta la misma instancia del backend.
+
+Si se elimina un refugio, los animales existentes conservan su identificador de refugio y su catálogo devuelve `refugio: null`. No se permite crear o actualizar un animal con un refugio inexistente.
+
+#### Endpoints conservados
+
+| Método | Endpoint | Operación |
+| --- | --- | --- |
+| GET | `/api/v1/animales` | Listar animales. |
+| GET | `/api/v1/animales/:id` | Obtener un animal. |
+| POST | `/api/v1/animales` | Crear un animal. |
+| PUT | `/api/v1/animales/:id` | Actualizar un animal. |
+| DELETE | `/api/v1/animales/:id` | Eliminar un animal. |
+
+Conservamos los siete filtros, el ordenamiento por nombre, edad y fecha de creación, los valores predeterminados de paginación y el límite máximo de 100. El PUT conserva la exigencia de los campos obligatorios y el reemplazo de los valores opcionales omitidos.
+
+La separación facilita incorporar persistencia real mediante Sequelize en HDS-57. En esa etapa habrá que adaptar el acceso a datos para realizar los filtros y la paginación mediante consultas y evitar consultas repetitivas de refugios asociados.
+
 ## 11. Manejo de errores
 
 El servicio de refugios utiliza una clase de error personalizada denominada `RefugioError`.
@@ -442,10 +511,12 @@ El controlador delega los errores mediante `next(error)` al middleware global `e
 | Tipo de error | Código HTTP | Descripción |
 | --- | ---: | --- |
 | `VALIDACION` | 400 | Datos o parámetros inválidos. |
-| `NO_ENCONTRADO` | 404 | Refugio inexistente. |
+| `NO_ENCONTRADO` | 404 | Animal o refugio inexistente, según el módulo. |
 | Error inesperado | 500 | Error interno gestionado por el middleware global. |
 
-El middleware centraliza el procesamiento de errores conocidos e inesperados.
+En Animales, `AnimalError` representa los mismos dos tipos de error. El método privado `manejarError()` de `AnimalController` traduce sus errores conocidos a respuestas 400 y 404 y delega los inesperados mediante `next(error)`. No modificamos el middleware compartido durante HDS-42.
+
+El middleware centraliza el procesamiento de los errores de Refugios y los errores inesperados que recibe.
 
 Los errores de validación se traducen a respuestas HTTP 400 y los errores de recursos inexistentes a respuestas HTTP 404.
 
@@ -463,7 +534,7 @@ Conservamos la estructura general de respuesta de la API:
 }
 ```
 
-En las operaciones de actualización se comprueba primero la existencia del refugio y posteriormente se validan los datos recibidos, conservando el comportamiento original.
+En las operaciones de actualización se comprueba primero la existencia del animal o refugio y posteriormente se validan los datos recibidos, conservando la prioridad del error 404 del comportamiento original.
 
 ## 12. Pruebas y calidad del código
 
@@ -530,6 +601,19 @@ Las pruebas existentes finalizaron correctamente, con un total de 147 tests apro
 
 Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garantizar la ausencia de regresiones en comportamientos no cubiertos por las pruebas. La centralización de errores inesperados puede modificar respuestas fuera de los casos de negocio revisados.
 
+### Pruebas incorporadas durante HDS-42
+
+| Archivo | Cantidad de tests |
+| --- | ---: |
+| `animal.mock.repository.test.ts` | 9 |
+| `animal.service.test.ts` | 84 |
+| `animal.controller.test.ts` | 15 |
+| **Total** | **108** |
+
+Las pruebas comprueban las operaciones CRUD, los filtros, el ordenamiento, la paginación, las validaciones, los campos opcionales, la generación de identificadores y fechas y los códigos HTTP. También verifican la colaboración entre Animales y Refugios mediante dos repositorios que comparten datos de prueba.
+
+Se ejecutó la suite existente junto con las nuevas pruebas. La revisión específica de integración y regresión de Animales corresponde a HDS-46.
+
 ### Estado del testing
 
 | Indicador | Resultado |
@@ -537,8 +621,9 @@ Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garan
 | Tests del Prototipo V1 | 48 |
 | Tests incorporados durante HDS-43 | 64 |
 | Tests incorporados durante HDS-51 | 35 |
-| Tests aprobados | 147 de 147 |
-| Archivos de pruebas aprobados | 8 de 8 |
+| Tests incorporados durante HDS-42 | 108 |
+| Tests aprobados | 255 de 255 |
+| Archivos de pruebas aprobados | 11 de 11 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 
@@ -546,7 +631,7 @@ Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garan
 
 Los fixtures permiten reutilizar datos de prueba y mantener conjuntos de datos controlados.
 
-Actualmente utilizamos `src/test/fixtures/refugios.ts` para las pruebas del repositorio, servicio, controlador y esquemas de validación.
+Actualmente utilizamos `src/test/fixtures/refugios.ts` y `src/test/fixtures/animales.ts` para preparar datos de prueba. Los repositorios reciben copias independientes mediante `structuredClone()` para evitar modificar los datos originales. Las pruebas de fechas del repositorio de animales utilizan relojes simulados.
 
 ### Verificaciones
 
@@ -556,7 +641,7 @@ npm run lint
 npm run build
 ```
 
-Al finalizar la refactorización del módulo de refugios, las tres verificaciones finalizaron correctamente.
+Al finalizar las refactorizaciones de Refugios y Animales, las tres verificaciones finalizaron correctamente. Los resultados de HDS-42 fueron 255 tests aprobados, ESLint sin errores y compilación exitosa.
 
 ### Pruebas funcionales manuales
 
@@ -631,11 +716,11 @@ El prototipo no está destinado al tratamiento de datos personales reales.
 
 ## 15. Evolución de la arquitectura
 
-La arquitectura implementada durante HDS-43 y ampliada mediante HDS-51 constituye una base para continuar desarrollando el backend de Huellas del Sur.
+La arquitectura implementada durante HDS-43, ampliada mediante HDS-51 y aplicada a Animales durante HDS-42 constituye una base para continuar desarrollando el backend de Huellas del Sur.
 
 Contemplamos las siguientes mejoras futuras:
 
-- Aplicar progresivamente la arquitectura por capas al módulo de animales.
+- Incorporar DTOs y esquemas Zod de Animales (HDS-50).
 - Incorporar los módulos de usuarios, solicitudes y encuestas.
 - Incorporar PostgreSQL mediante Supabase.
 - Utilizar Sequelize para gestionar modelos, relaciones y consultas.

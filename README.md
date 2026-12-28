@@ -219,18 +219,24 @@ Durante HDS-43 incorporamos 64 nuevas pruebas unitarias correspondientes a la re
 
 Durante HDS-51 incorporamos 35 nuevas pruebas unitarias correspondientes a los esquemas Zod y al middleware de errores. También adaptamos las pruebas del controlador a la nueva distribución de responsabilidades.
 
+Durante HDS-42 incorporamos 108 nuevas pruebas unitarias del módulo de animales: 9 del repositorio, 84 del servicio y 15 del controlador.
+
 | Indicador | Resultado |
 | --- | ---: |
 | Tests del Prototipo V1 | 48 |
-| Tests del repositorio | 13 |
-| Tests del servicio | 34 |
-| Tests del controlador | 17 |
+| Tests del repositorio de refugios | 13 |
+| Tests del servicio de refugios | 34 |
+| Tests del controlador de refugios | 17 |
 | Tests incorporados durante HDS-43 | 64 |
 | Tests de esquemas Zod | 29 |
 | Tests del middleware de errores | 6 |
 | Tests incorporados durante HDS-51 | 35 |
-| Tests aprobados | 147 de 147 |
-| Archivos de pruebas aprobados | 8 de 8 |
+| Tests del repositorio de animales | 9 |
+| Tests del servicio de animales | 84 |
+| Tests del controlador de animales | 15 |
+| Tests incorporados durante HDS-42 | 108 |
+| Tests aprobados | 255 de 255 |
+| Archivos de pruebas aprobados | 11 de 11 |
 | ESLint | Sin errores |
 | Build | Exitoso |
 
@@ -314,7 +320,7 @@ Organizamos el proyecto en distintas carpetas para separar las responsabilidades
 ### Arquitectura backend
 
 Durante HDS-43 implementamos una arquitectura por capas en el módulo de refugios.
-Durante HDS-51 consolidamos esta arquitectura mediante la incorporación de DTOs, esquemas Zod y el manejo centralizado de errores.
+Durante HDS-51 consolidamos esta arquitectura de Refugios mediante DTOs, esquemas Zod y el manejo centralizado de errores. Durante HDS-42 aplicamos la arquitectura por capas al módulo de Animales.
 
 | Carpeta | Responsabilidad |
 | --- | --- |
@@ -351,7 +357,7 @@ Aplicamos los principios de responsabilidad única (SRP) e inversión de depende
 
 Esta separación permite probar las capas de manera independiente y facilita la futura sustitución del repositorio mock por una implementación con persistencia real.
 
-El módulo de animales conserva temporalmente su implementación anterior y será refactorizado progresivamente.
+Ambos módulos utilizan controladores, servicios, interfaces y repositorios mock. Animales utiliza validaciones manuales y consulta el refugio asociado mediante operaciones de lectura de su interfaz. Sus DTOs formales y esquemas Zod quedan pendientes de HDS-50.
 
 Para conocer en detalle las responsabilidades, los flujos de datos, los principios de diseño y las convenciones de desarrollo, consultar [Arquitectura backend](docs/arquitectura-backend.md).
 
@@ -490,11 +496,28 @@ No fue necesario incorporar nuevas pruebas ni modificar el código de producció
 
 El detalle de la revisión se encuentra documentado en [Arquitectura backend](docs/arquitectura-backend.md).
 
+### Refactorización de animales — HDS-42 y HDS-48
+
+Continuamos la evolución del backend aplicando al módulo de Animales las convenciones arquitectónicas establecidas en Refugios:
+
+- Separación en Controller, Service y Repository.
+- Contrato de acceso a datos mediante `IAnimalRepository`.
+- Inyección de dependencias mediante constructores y aplicación de SRP y DIP.
+- Consulta de refugios mediante las operaciones de lectura de `IRefugioRepository`.
+- Reutilización de los datos mock compartidos de Refugios.
+- Conservación del CRUD, filtros, ordenamiento, paginación y contratos HTTP.
+- Incorporación de 108 pruebas unitarias de repositorio, servicio y controlador.
+- Actualización de la documentación arquitectónica.
+
+Las verificaciones finalizaron con 255 de 255 tests aprobados en 11 archivos, ESLint sin errores y compilación exitosa. Todavía no incorporamos persistencia real ni los DTOs y esquemas Zod de Animales.
+
+Para conocer las responsabilidades de las capas y la relación entre módulos, consultar [Arquitectura backend](docs/arquitectura-backend.md).
+
 ### Mejoras previstas
 
 Para la versión definitiva tenemos previsto:
 
-- Aplicar progresivamente la arquitectura por capas al módulo de animales.
+- Incorporar DTOs y esquemas Zod de Animales (HDS-50).
 - Incorporar PostgreSQL mediante Supabase.
 - Utilizar Sequelize para gestionar la base de datos.
 - Implementar repositorios con persistencia real.
