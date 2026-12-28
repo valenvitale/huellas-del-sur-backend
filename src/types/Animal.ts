@@ -36,3 +36,15 @@ export interface AnimalCatalogo extends Animal {
         localidad: string;
     } | null;
 }
+
+export type AnimalInput = Omit<Animal, "id" | "fechaCreacion" | "fechaActualizacion">;
+
+export interface AnimalesPaginados {
+    animales: AnimalCatalogo[];
+    pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
