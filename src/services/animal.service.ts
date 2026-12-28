@@ -3,6 +3,30 @@ import type { IAnimalRepository } from "../interfaces/animal.repository.interfac
 import type { IRefugioRepository } from "../interfaces/refugio.repository.interface";
 import { AnimalError } from "../errors/animal.error";
 
+import type { ActualizarAnimalDTO, CrearAnimalDTO, FiltrosAnimalDTO } from "../dtos/animal.dto";
+import {
+    actualizarAnimalSchema,
+    crearAnimalSchema,
+    filtrosAnimalSchema
+} from "../validation/animal.schema";
+
+// Las entradas se evalúan en el mismo orden que las validaciones originales.
+const erroresCuerpo = [
+    [["nombre", "especie", "refugioId", "descripcion"], "Los campos obligatorios deben estar completos"],
+    [["edad"], "La edad debe ser un número mayor o igual a cero"],
+    [["sexo"], "Sexo inválido"],
+    [["tamanio"], "Tamaño inválido"],
+    [["estado"], "Estado de adopción inválido"],
+    [["raza"], "La raza debe ser una cadena de texto"],
+    [["imagenUrl"], "La imagen debe ser una cadena de texto"],
+    ...["vacunado", "castrado", "desparasitado", "compatibleConNinos", "compatibleConPerros", "compatibleConGatos"]
+        .map(campo => [[campo], `El campo ${campo} debe ser un valor booleano`] as const),
+    ...["estadoSalud", "comportamiento"]
+        .map(campo => [[campo], `El campo ${campo} debe ser una cadena de texto`] as const)
+] as const;
+
+const filtrosBusqueda = ["nombre", "especie", "tamanio", "estado", "sexo", "refugioId", "localidad"];
+
 export class AnimalService {
     constructor(
         private readonly repository: IAnimalRepository,
@@ -19,130 +43,23 @@ export class AnimalService {
         };
     }
 
-    private async validarDatosAnimal(
-        datos: Record<string, unknown>
-    ): Promise<string | null> {
-        const {
-            nombre,
-            especie,
-            refugioId,
-            raza,
-            edad,
-            sexo,
-            tamanio,
-            descripcion,
-            imagenUrl,
-            estado
-        } = datos;
-
-        // Validar campos de texto obligatorios
-        const camposObligatorios = {
-            nombre,
-            especie,
-            refugioId,
-            descripcion
-        };
-
-        const datosInvalidos = Object.values(
-            camposObligatorios
-        ).some(
-            (valor) =>
-                typeof valor !== "string" ||
-                valor.trim() === ""
-        );
-
-        if (datosInvalidos) {
-            return "Los campos obligatorios deben estar completos";
+    private async validarYNormalizar(
+        entrada: unknown,
+        esquema: typeof crearAnimalSchema
+    ): Promise<AnimalInput> {
+        const resultado = esquema.safeParse(entrada);
+        if (!resultado.success) {
+            const mensaje = erroresCuerpo.find(([campos]) =>
+                resultado.error.issues.some(issue => campos.some(campo => campo === issue.path[0]))
+            )?.[1] ?? "Los campos obligatorios deben estar completos";
+            throw new AnimalError(mensaje, "VALIDACION");
         }
 
-        // Validar edad
-        if (
-            typeof edad !== "number" ||
-            !Number.isFinite(edad) ||
-            edad < 0
-        ) {
-            return "La edad debe ser un número mayor o igual a cero";
+        const datos: CrearAnimalDTO | ActualizarAnimalDTO = resultado.data;
+        if (!await this.refugios.obtenerPorId(datos.refugioId)) {
+            throw new AnimalError("El refugio asociado no existe", "VALIDACION");
         }
 
-        // Validar sexo
-        if (sexo !== "macho" && sexo !== "hembra") {
-            return "Sexo inválido";
-        }
-
-        // Validar tamaño
-        if (
-            tamanio !== "pequeno" &&
-            tamanio !== "mediano" &&
-            tamanio !== "grande"
-        ) {
-            return "Tamaño inválido";
-        }
-
-        // Validar estado
-        if (
-            estado !== "disponible" &&
-            estado !== "en_proceso" &&
-            estado !== "adoptado"
-        ) {
-            return "Estado de adopción inválido";
-        }
-
-        // Validar campos opcionales
-        if (raza !== undefined && typeof raza !== "string") {
-            return "La raza debe ser una cadena de texto";
-        }
-
-        if (
-            imagenUrl !== undefined &&
-            typeof imagenUrl !== "string"
-        ) {
-            return "La imagen debe ser una cadena de texto";
-        }
-
-        // Validar campos opcionales de salud y compatibilidad
-        const camposBooleanos = {
-            vacunado: datos.vacunado,
-            castrado: datos.castrado,
-            desparasitado: datos.desparasitado,
-            compatibleConNinos: datos.compatibleConNinos,
-            compatibleConPerros: datos.compatibleConPerros,
-            compatibleConGatos: datos.compatibleConGatos
-        };
-
-        for (const [campo, valor] of Object.entries(camposBooleanos)) {
-            if (valor !== undefined && typeof valor !== "boolean") {
-                return `El campo ${campo} debe ser un valor booleano`;
-            }
-        }
-
-        // Validar información de salud y comportamiento
-        const camposTexto = {
-            estadoSalud: datos.estadoSalud,
-            comportamiento: datos.comportamiento
-        };
-
-        for (const [campo, valor] of Object.entries(camposTexto)) {
-            if (valor !== undefined && typeof valor !== "string") {
-                return `El campo ${campo} debe ser una cadena de texto`;
-            }
-        }
-
-        // Validar existencia del refugio
-        const refugioExiste = await this.refugios.obtenerPorId(refugioId as string);
-
-        if (!refugioExiste) {
-            return "El refugio asociado no existe";
-        }
-
-        return null;
-    }
-    private async validarYNormalizar(entrada: unknown): Promise<AnimalInput> {
-        const valores = (entrada ?? {}) as Record<string, unknown>;
-        const error = await this.validarDatosAnimal(valores);
-        if (error) throw new AnimalError(error, "VALIDACION");
-
-        // Los campos utilizados fueron comprobados por la validación anterior.
-        const datos = valores as AnimalInput;
         return {
             refugioId: datos.refugioId,
             nombre: datos.nombre.trim(),
@@ -170,7 +87,37 @@ export class AnimalService {
                 imagenUrl: datos.imagenUrl.trim()
             })
         };
+    }
 
+    private validarFiltros(parametros: Record<string, unknown>): FiltrosAnimalDTO {
+        const resultado = filtrosAnimalSchema.safeParse(parametros);
+        if (resultado.success) {
+            return resultado.data;
+        }
+
+        const issues = resultado.error.issues;
+        if (issues.some(issue => issue.code === "invalid_type" &&
+            filtrosBusqueda.some(campo => campo === issue.path[0]))) {
+            throw new AnimalError("Parámetros de búsqueda inválidos", "VALIDACION");
+        }
+
+        const campoInvalido = (campo: string): boolean => issues.some(issue => issue.path[0] === campo);
+        if (campoInvalido("tamanio")) {
+            throw new AnimalError("Tamaño inválido", "VALIDACION");
+        }
+        if (campoInvalido("estado")) {
+            throw new AnimalError("Estado inválido", "VALIDACION");
+        }
+        if (campoInvalido("sexo")) {
+            throw new AnimalError("Sexo inválido", "VALIDACION");
+        }
+        if (campoInvalido("page") || campoInvalido("limit")) {
+            throw new AnimalError(
+                "page debe ser un entero positivo y limit debe estar entre 1 y 100",
+                "VALIDACION"
+            );
+        }
+        throw new AnimalError("Parámetros de ordenamiento inválidos", "VALIDACION");
     }
 
     async listar(parametros: Record<string, unknown> = {}): Promise<AnimalesPaginados> {
@@ -182,89 +129,11 @@ export class AnimalService {
             sexo,
             refugioId,
             localidad,
-            page = "1",
-            limit = "10",
-            sortBy = "nombre",
-            order = "asc"
-        } = parametros;
-
-        // Validar parámetros de búsqueda
-        if (
-            (nombre !== undefined && typeof nombre !== "string") ||
-            (especie !== undefined && typeof especie !== "string") ||
-            (tamanio !== undefined && typeof tamanio !== "string") ||
-            (estado !== undefined && typeof estado !== "string") ||
-            (sexo !== undefined && typeof sexo !== "string") ||
-            (refugioId !== undefined && typeof refugioId !== "string") ||
-            (localidad !== undefined && typeof localidad !== "string")
-        ) {
-            throw new AnimalError("Parámetros de búsqueda inválidos", "VALIDACION");
-        }
-
-        // Validar tamaño
-        const tamaniosPermitidos = ["pequeno", "mediano", "grande"];
-
-        if (
-            tamanio !== undefined &&
-            !tamaniosPermitidos.includes(tamanio)
-        ) {
-            throw new AnimalError("Tamaño inválido", "VALIDACION");
-        }
-
-        // Validar estado
-        const estadosPermitidos = [
-            "disponible",
-            "en_proceso",
-            "adoptado"
-        ];
-
-        if (
-            estado !== undefined &&
-            !estadosPermitidos.includes(estado)
-        ) {
-            throw new AnimalError("Estado inválido", "VALIDACION");
-        }
-
-        // Validar sexo
-        if (
-            sexo !== undefined &&
-            sexo !== "macho" &&
-            sexo !== "hembra"
-        ) {
-            throw new AnimalError("Sexo inválido", "VALIDACION");
-        }
-
-        // Validar paginación
-        const esEnteroPositivo = (valor: unknown): valor is string =>
-            typeof valor === "string" &&
-            /^[1-9]\d*$/.test(valor) &&
-            Number.isSafeInteger(Number(valor));
-
-        if (
-            !esEnteroPositivo(page) ||
-            !esEnteroPositivo(limit) ||
-            Number(limit) > 100
-        ) {
-            throw new AnimalError("page debe ser un entero positivo y limit debe estar entre 1 y 100", "VALIDACION");
-        }
-
-        // Validar ordenamiento
-        const camposPermitidos = [
-            "nombre",
-            "edad",
-            "fechaCreacion"
-        ];
-
-        if (
-            typeof sortBy !== "string" ||
-            !camposPermitidos.includes(sortBy) ||
-            (order !== "asc" && order !== "desc")
-        ) {
-            throw new AnimalError("Parámetros de ordenamiento inválidos", "VALIDACION");
-        }
-
-        const pagina = Number(page);
-        const limite = Number(limit);
+            page: pagina,
+            limit: limite,
+            sortBy,
+            order
+        } = this.validarFiltros(parametros);
 
         // Ordenar una copia para conservar el orden del almacenamiento.
         let animales = [...await this.repository.listar()];
@@ -376,7 +245,7 @@ export class AnimalService {
     }
 
     async crear(datos: unknown): Promise<AnimalCatalogo> {
-        const normalizados = await this.validarYNormalizar(datos);
+        const normalizados = await this.validarYNormalizar(datos, crearAnimalSchema);
         return this.obtenerAnimalCatalogo(await this.repository.crear(normalizados));
     }
 
@@ -384,7 +253,7 @@ export class AnimalService {
         if (!await this.repository.obtenerPorId(id)) {
             throw new AnimalError("Animal no encontrado", "NO_ENCONTRADO");
         }
-        const normalizados = await this.validarYNormalizar(datos);
+        const normalizados = await this.validarYNormalizar(datos, actualizarAnimalSchema);
         const animal = await this.repository.actualizar(id, normalizados);
         if (!animal) throw new AnimalError("Animal no encontrado", "NO_ENCONTRADO");
         return this.obtenerAnimalCatalogo(animal);
