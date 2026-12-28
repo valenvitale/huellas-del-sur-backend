@@ -128,6 +128,8 @@ describe("AnimalService", () => {
         await expect(service.listar({ limit: "101" })).rejects.toBeInstanceOf(AnimalError);
         await expect(service.listar({ nombre: [], tamanio: "otro", page: "0" }))
             .rejects.toThrow("Parámetros de búsqueda inválidos");
+        await expect(service.listar({ tamanio: "otro", estado: ["adoptado"], page: "0" }))
+            .rejects.toThrow("Parámetros de búsqueda inválidos");
         await expect(service.listar({ tamanio: "otro", estado: "otro", page: "0" }))
             .rejects.toThrow("Tamaño inválido");
         await expect(service.listar({ estado: "otro", sexo: "otro", page: "0" }))
@@ -227,6 +229,27 @@ describe("AnimalService", () => {
         expect(repository.actualizar).not.toHaveBeenCalled();
         await service.crear({ ...nuevoAnimal, refugioId: "2" });
         expect(repository.crear).toHaveBeenCalled();
+    });
+
+    it("Respeta la prioridad del cuerpo inválido antes de buscar el refugio", async () => {
+        const casos = [
+            [{ nombre: " ", edad: -1 }, "Los campos obligatorios deben estar completos"],
+            [{ edad: -1, sexo: "otro" }, "La edad debe ser un número mayor o igual a cero"],
+            [{ raza: null, imagenUrl: 1 }, "La raza debe ser una cadena de texto"],
+            [{ compatibleConGatos: "false", vacunado: "false", estadoSalud: null },
+                "El campo vacunado debe ser un valor booleano"],
+            [{ comportamiento: null, estadoSalud: null }, "El campo estadoSalud debe ser una cadena de texto"]
+        ] as const;
+
+        for (const [cambios, message] of casos) {
+            const datos = { ...nuevoAnimal, refugioId: "999", ...cambios };
+            await expect(service.crear(datos)).rejects.toMatchObject({ message, tipo: "VALIDACION" });
+            await expect(service.actualizar("1", datos)).rejects.toMatchObject({ message, tipo: "VALIDACION" });
+        }
+
+        expect(refugios.obtenerPorId).not.toHaveBeenCalled();
+        expect(repository.crear).not.toHaveBeenCalled();
+        expect(repository.actualizar).not.toHaveBeenCalled();
     });
 
     it("Comprueba existencia antes de validar el PUT y contempla una actualización sin resultado", async () => {
