@@ -28,6 +28,8 @@ Durante HDS-43 aplicamos esta arquitectura al módulo de refugios, conservando l
 
 Durante HDS-51 ampliamos esta arquitectura mediante la incorporación de DTOs, esquemas de validación Zod y la centralización del manejo de errores en el middleware global.
 
+Durante HDS-108 incorporamos mecanismos transversales de seguridad HTTP mediante Helmet, CORS restrictivo, limitación de solicitudes, configuración del proxy inverso y sanitización de errores. También incorporamos pruebas automatizadas de seguridad y realizamos una auditoría de las dependencias del proyecto.
+
 El módulo de animales conserva por el momento su implementación anterior y será refactorizado progresivamente.
 
 ## 2. Objetivos
@@ -42,6 +44,11 @@ El módulo de animales conserva por el momento su implementación anterior y ser
 - Facilitar la sustitución de los repositorios mock por repositorios con persistencia real.
 - Mejorar la legibilidad y mantenibilidad del código.
 - Preparar el backend para la incorporación de PostgreSQL y Sequelize.
+- Centralizar los mecanismos de seguridad HTTP.
+- Limitar el abuso de los endpoints mediante restricciones de solicitudes.
+- Evitar la exposición de información sensible en logs y respuestas HTTP.
+- Facilitar las pruebas automatizadas de seguridad.
+- Mantener una revisión periódica de las dependencias.
 
 ## 3. Tecnologías
 
@@ -51,7 +58,9 @@ El módulo de animales conserva por el momento su implementación anterior y ser
 | Express | Gestión de solicitudes HTTP, rutas y middlewares. |
 | TypeScript | Tipado estático y definición de contratos. |
 | Zod | Validación de datos durante la ejecución e inferencia de DTOs. |
-| CORS | Configuración de los orígenes permitidos. |
+| CORS | Restricción de los orígenes, métodos y cabeceras permitidos en solicitudes CORS. |
+| Helmet | Configuración de cabeceras HTTP de seguridad. |
+| Express Rate Limit | Limitación de solicitudes por IP, recurso y tipo de operación. |
 | TSX | Ejecución de TypeScript durante el desarrollo. |
 | Vitest | Ejecución de pruebas automatizadas. |
 | Supertest | Pruebas de integración de la API. |
@@ -75,7 +84,8 @@ src/
 ├── interfaces/
 │   └── refugio.repository.interface.ts
 ├── middlewares/
-│   └── errorHandler.ts
+│   ├── errorHandler.ts
+│   └── rateLimiter.ts
 ├── mocks/
 │   ├── animales.mock.ts
 │   └── refugios.mock.ts
@@ -90,8 +100,13 @@ src/
 │   ├── controllers/
 │   ├── fixtures/
 │   ├── middlewares/
+│   │   └── errorHandler.test.ts
 │   ├── repositories/
 │   ├── routes/
+│   │   ├── animales.test.ts
+│   │   ├── health.test.ts
+│   │   ├── refugios.test.ts
+│   │   └── security.test.ts
 │   ├── services/
 │   └── validation/
 ├── types/
@@ -114,7 +129,7 @@ Esta estructura constituye una base para incorporar progresivamente nuevos módu
 | `dtos/` | Definición de contratos de entrada inferidos mediante Zod. |
 | `errors/` | Definición de errores personalizados. |
 | `interfaces/` | Contratos entre componentes y capas. |
-| `middlewares/` | Procesamiento transversal de solicitudes y gestión de errores. |
+| `middlewares/` | Procesamiento transversal de solicitudes, limitación de solicitudes y manejo seguro de errores. |
 | `mocks/` | Datos simulados utilizados durante el desarrollo. |
 | `repositories/` | Acceso, almacenamiento y modificación de datos. |
 | `routes/` | Definición de endpoints y composición de dependencias. |
@@ -122,7 +137,7 @@ Esta estructura constituye una base para incorporar progresivamente nuevos módu
 | `test/` | Pruebas automatizadas y fixtures. |
 | `types/` | Tipos, interfaces y estructuras de datos. |
 | `validation/` | Esquemas de validación de datos y parámetros. |
-| `app.ts` | Configuración de la aplicación Express. |
+| `app.ts` | Creación y configuración de instancias de Express, middlewares de seguridad, rutas y manejo global de errores. |
 | `server.ts` | Inicialización del servidor HTTP. |
 
 ## 6. Arquitectura por capas
@@ -260,6 +275,40 @@ flowchart TD
     N --> O[Respuesta 201]
 ```
 
+### Flujo de seguridad HTTP — HDS-108
+
+Durante HDS-108 incorporamos mecanismos de seguridad HTTP que se ejecutan antes de la lógica de negocio de los módulos.
+
+El siguiente diagrama representa el flujo de una solicitud a los endpoints de animales y refugios:
+
+```mermaid
+flowchart TD
+    A[Cliente HTTP] --> B[Helmet]
+    B --> C[CORS]
+    C --> D{Solicitud preflight}
+    D -->|Si| E[Respuesta CORS 204]
+    D -->|No| F[Rate limiting]
+    F --> G{Limite superado}
+    G -->|Si| H[Respuesta HTTP 429]
+    G -->|No| I[Express JSON]
+    I --> J[Routes]
+    J --> K[Procesamiento de la solicitud]
+    K --> L[Respuesta HTTP]
+    I -->|Error| M[Error Handler]
+    K -->|Error| M
+    M --> N[Respuesta de error sanitizada]
+```
+
+Helmet incorpora las cabeceras HTTP de seguridad y CORS determina las cabeceras de autorización correspondientes al origen de la solicitud.
+
+Las solicitudes preflight gestionadas por el middleware CORS finalizan antes de alcanzar los limitadores.
+
+Los limitadores de solicitudes se ejecutan antes del procesamiento del cuerpo JSON en los endpoints de animales y refugios.
+
+Esta organización permite rechazar solicitudes que exceden los límites establecidos antes de utilizar recursos para procesar sus datos.
+
+La lógica de negocio permanece separada de los mecanismos de seguridad HTTP.
+
 ## 8. Principios de diseño
 
 ### Responsabilidad única (SRP)
@@ -303,6 +352,20 @@ Buscamos reducir las dependencias innecesarias entre componentes y agrupar las o
 ### Testeabilidad
 
 La separación de responsabilidades y la inyección de dependencias permiten probar los repositorios, servicios y controladores de manera independiente.
+
+Durante HDS-108 incorporamos la función `crearApp()` para generar instancias independientes de la aplicación Express.
+
+```typescript
+const appTest = crearApp();
+```
+
+Cada instancia dispone de sus propios limitadores de solicitudes, evitando que los contadores utilizados durante una prueba afecten a otras pruebas.
+
+La exportación predeterminada de la aplicación se conserva para mantener la compatibilidad con `server.ts` y las pruebas existentes.
+
+Esta estrategia permite verificar los mecanismos de seguridad sin deshabilitarlos durante las pruebas automatizadas.
+
+El aislamiento corresponde a los limitadores. Los datos mock de animales y refugios continúan siendo compartidos por las instancias.
 
 ## 9. Inyección de dependencias
 
@@ -451,7 +514,34 @@ Los errores de validación se traducen a respuestas HTTP 400 y los errores de re
 
 Los errores inesperados sin un código HTTP válido generan una respuesta HTTP 500 con un mensaje genérico.
 
-Los errores de servidor se registran en consola para facilitar su diagnóstico.
+Durante HDS-108 reforzamos el middleware global de errores para evitar la exposición de información sensible.
+
+Los errores de dominio controlados mediante `RefugioError` conservan sus mensajes y códigos HTTP correspondientes.
+
+Los demás errores HTTP se procesan mediante mensajes seguros:
+
+| Código HTTP | Mensaje |
+| --- | --- |
+| 400 | Solicitud inválida |
+| 401 | No autorizado |
+| 403 | Acceso denegado |
+| 404 | Recurso no encontrado |
+| 413 | Solicitud demasiado grande |
+| 429 | Demasiadas solicitudes |
+| Otros errores 4xx | Error en la solicitud |
+| Errores 5xx | Error interno del servidor |
+
+Los errores de servidor se registran utilizando únicamente un mensaje genérico y el código HTTP correspondiente.
+
+```typescript
+console.error("Error interno del servidor", {
+    status
+});
+```
+
+No se registran objetos de error completos, mensajes internos, stack traces, contraseñas ni tokens mediante este middleware.
+
+Los mensajes internos de errores inesperados tampoco se devuelven al cliente.
 
 Conservamos la estructura general de respuesta de la API:
 
@@ -530,6 +620,40 @@ Las pruebas existentes finalizaron correctamente, con un total de 147 tests apro
 
 Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garantizar la ausencia de regresiones en comportamientos no cubiertos por las pruebas. La centralización de errores inesperados puede modificar respuestas fuera de los casos de negocio revisados.
 
+### Pruebas incorporadas durante HDS-108
+
+Durante HDS-108 incorporamos pruebas automatizadas para verificar los mecanismos de seguridad HTTP y la protección de datos sensibles.
+
+| Archivo | Nuevos tests | Cobertura principal |
+| --- | ---: | --- |
+| `security.test.ts` | 3 | Cabeceras de seguridad mediante Helmet. |
+| `security.test.ts` | 5 | Orígenes autorizados, preflight y configuración CORS. |
+| `security.test.ts` | 6 | Rate limiting e independencia de los contadores. |
+| `errorHandler.test.ts` | 4 | Sanitización de logs y respuestas HTTP. |
+| **Total** | **18** | |
+
+Las pruebas de rate limiting verifican:
+
+- El límite compartido de los endpoints de salud.
+- El límite de solicitudes de lectura de refugios.
+- El límite de solicitudes de escritura de animales.
+- La independencia entre los limitadores de animales y refugios.
+- La independencia entre las operaciones de lectura y escritura.
+- Las respuestas HTTP 429 al superar los límites establecidos.
+
+Para las pruebas de rate limiting utilizamos instancias independientes generadas mediante `crearApp()`.
+
+Las pruebas del middleware de errores verifican que los datos sensibles ficticios utilizados durante las pruebas no aparezcan en los logs ni en las respuestas HTTP.
+
+Para ejecutar específicamente las pruebas de seguridad:
+
+```bash
+npm test -- src/test/routes/security.test.ts
+npm test -- src/test/middlewares/errorHandler.test.ts
+```
+
+Las 18 nuevas pruebas finalizaron correctamente, conservando las 147 pruebas anteriores.
+
 ### Estado del testing
 
 | Indicador | Resultado |
@@ -537,10 +661,12 @@ Esta revisión aporta evidencia de compatibilidad con el Prototipo V1, sin garan
 | Tests del Prototipo V1 | 48 |
 | Tests incorporados durante HDS-43 | 64 |
 | Tests incorporados durante HDS-51 | 35 |
-| Tests aprobados | 147 de 147 |
-| Archivos de pruebas aprobados | 8 de 8 |
+| Tests incorporados durante HDS-108 | 18 |
+| Tests aprobados | 165 de 165 |
+| Archivos de pruebas aprobados | 9 de 9 |
 | ESLint | Sin errores |
 | Build | Exitoso |
+| Vulnerabilidades detectadas mediante npm audit | 0 |
 
 ### Fixtures
 
@@ -554,9 +680,15 @@ Actualmente utilizamos `src/test/fixtures/refugios.ts` para las pruebas del repo
 npm test
 npm run lint
 npm run build
+npm audit
+npm audit --omit=dev
 ```
 
 Al finalizar la refactorización del módulo de refugios, las tres verificaciones finalizaron correctamente.
+
+Durante HDS-108 volvimos a ejecutar las verificaciones de pruebas automatizadas, análisis estático y compilación, con resultados satisfactorios.
+
+La auditoría de dependencias también finalizó con cero vulnerabilidades detectadas.
 
 ### Pruebas funcionales manuales
 
@@ -598,6 +730,13 @@ Para las próximas funcionalidades tendremos en cuenta los siguientes criterios:
 - Ejecutar tests, lint y build antes de integrar cambios.
 - Relacionar ramas, commits y pull requests con las tareas de Jira.
 - Realizar revisiones de código entre los integrantes del equipo.
+- Evitar registrar credenciales, tokens, datos personales y objetos de error completos.
+- Utilizar mensajes seguros para errores HTTP inesperados.
+- Revisar los mecanismos de seguridad al incorporar nuevos endpoints.
+- Configurar los orígenes autorizados mediante variables de entorno.
+- Revisar periódicamente las dependencias mediante npm audit.
+- Evaluar las actualizaciones de dependencias antes de aplicarlas.
+- Ejecutar las pruebas automatizadas de seguridad antes de integrar cambios.
 
 Evitaremos incorporar patrones o abstracciones que no aporten beneficios concretos al proyecto.
 
@@ -611,27 +750,126 @@ Actualmente el backend utiliza datos simulados y no cuenta con mecanismos reales
 
 Durante HDS-51 incorporamos validaciones de entrada mediante Zod en el módulo de refugios y centralizamos el procesamiento de errores.
 
-Estas medidas mejoran el control de los datos recibidos, pero no reemplazan los mecanismos de autenticación, autorización y demás controles de seguridad necesarios para una versión definitiva.
+Durante HDS-108 reforzamos la configuración HTTP, incorporamos mecanismos de limitación de solicitudes, protegimos los mensajes de error y realizamos una auditoría de las dependencias.
 
-Para la versión definitiva será necesario incorporar:
+### Cabeceras HTTP de seguridad
+
+Utilizamos Helmet como middleware global de Express.
+
+Sus responsabilidades incluyen:
+
+- Incorporar cabeceras HTTP de seguridad.
+- Reducir la exposición de información sobre el servidor.
+- Mitigar determinados riesgos asociados al procesamiento de contenido por parte de los navegadores.
+- Incorporar protecciones también en las respuestas de error.
+
+### Configuración restrictiva de CORS
+
+Los orígenes permitidos se configuran mediante la variable de entorno `CORS_ORIGIN`.
+
+La configuración establece:
+
+| Propiedad | Valor |
+| --- | --- |
+| Orígenes | Lista definida mediante CORS_ORIGIN |
+| Métodos | GET, HEAD, POST, PUT, DELETE y OPTIONS |
+| Cabeceras | Content-Type y Authorization |
+| Credenciales CORS | Deshabilitadas |
+| Caché de preflight | 600 segundos |
+
+CORS controla el acceso del navegador a las respuestas de la API y no reemplaza la autenticación ni la autorización.
+
+### Limitación de solicitudes
+
+Utilizamos express-rate-limit para establecer límites por IP, recurso y tipo de operación.
+
+Los limitadores se encuentran definidos en `src/middlewares/rateLimiter.ts`.
+
+| Recurso | Métodos | Solicitudes por minuto |
+| --- | --- | ---: |
+| Health | GET y HEAD | 120 |
+| Refugios | GET y HEAD | 100 |
+| Refugios | POST, PUT y DELETE | 20 |
+| Animales | GET y HEAD | 100 |
+| Animales | POST, PUT y DELETE | 20 |
+
+Los endpoints `/api/health` y `/api/v1/health` comparten un mismo limitador.
+
+Los recursos de animales y refugios poseen limitadores independientes para las operaciones de lectura y escritura.
+
+Las solicitudes que superan los límites establecidos reciben una respuesta HTTP 429.
+
+Los contadores se almacenan en memoria, se reinician al reiniciar el servidor y no se comparten entre diferentes instancias de la aplicación.
+
+Los límites actuales constituyen una configuración inicial y podrán ajustarse según las necesidades del proyecto.
+
+### Configuración del proxy inverso
+
+La variable `TRUST_PROXY_HOPS` permite configurar la cantidad de saltos de proxy inverso en los que Express confía.
+
+En desarrollo local se utiliza el valor predeterminado 0.
+
+En producción, esta configuración debe ajustarse a la infraestructura de despliegue para evitar que distintos clientes compartan incorrectamente el mismo límite de solicitudes o puedan manipular su IP aparente.
+
+La configuración efectiva del proxy inverso en Render queda pendiente de validación.
+
+### Protección de datos sensibles
+
+Durante HDS-108 revisamos las llamadas a los métodos de consola presentes en el código fuente.
+
+Conservamos el mensaje informativo de inicialización del servidor.
+
+Modificamos el middleware global de errores para evitar registrar objetos de error completos o devolver mensajes internos de errores inesperados.
+
+Los errores de servidor se registran mediante un mensaje genérico y su código HTTP.
+
+### Auditoría de dependencias
+
+Utilizamos npm audit para identificar vulnerabilidades conocidas en las dependencias del proyecto.
+
+Durante HDS-108 detectamos una vulnerabilidad de severidad baja en minimatch, una dependencia indirecta de las herramientas de desarrollo.
+
+Actualizamos minimatch de la versión 11.0.9 a la versión 11.0.13 mediante npm audit fix, sin utilizar --force.
+
+La auditoría final del backend no detectó vulnerabilidades.
+
+También revisamos el estado de Dependabot y CodeQL en GitHub.
+
+Dependabot se encuentra deshabilitado y CodeQL no está configurado. No se ejecutaron análisis mediante estas herramientas.
+
+Su habilitación requiere una revisión de disponibilidad y permisos del repositorio.
+
+### Limitaciones y mejoras pendientes
+
+Los mecanismos incorporados mejoran la seguridad del prototipo, pero no garantizan por sí mismos la seguridad integral de la aplicación.
+
+Para la versión definitiva será necesario incorporar o continuar fortaleciendo:
 
 - Autenticación real.
 - Autorización basada en roles y pertenencia de recursos.
-- Fortalecimiento y ampliación de las validaciones de entradas del lado del servidor.
+- Validaciones de entradas en todos los módulos del servidor.
 - Gestión segura de variables de entorno.
 - Protección de credenciales.
-- Configuración segura de CORS.
-- Prevención de vulnerabilidades.
+- Revisión periódica de la configuración de CORS.
+- Ajuste de los límites de solicitudes según los nuevos endpoints.
+- Validación de la configuración del proxy inverso en producción.
+- Almacenamiento compartido de los contadores si se utilizan múltiples instancias.
+- Revisión periódica de vulnerabilidades y dependencias.
 - Registro y gestión segura de errores.
-- Pruebas de seguridad.
+- Ampliación de las pruebas de seguridad.
+- Evaluación de la incorporación de Dependabot y CodeQL.
 
 Los controles de permisos implementados en el frontend no reemplazan la autorización del lado del servidor.
 
 El prototipo no está destinado al tratamiento de datos personales reales.
 
+Las protecciones incorporadas durante HDS-108 fueron verificadas mediante pruebas automatizadas locales. Su funcionamiento efectivo en producción queda pendiente del despliegue y la validación correspondiente.
+
+Para consultar las evidencias y el detalle de la auditoría, ver [Seguridad HTTP](seguridad-http.md).
+
 ## 15. Evolución de la arquitectura
 
-La arquitectura implementada durante HDS-43 y ampliada mediante HDS-51 constituye una base para continuar desarrollando el backend de Huellas del Sur.
+La arquitectura implementada durante HDS-43, ampliada mediante HDS-51, revisada durante HDS-47 y reforzada mediante los mecanismos de seguridad HTTP de HDS-108 constituye una base para continuar desarrollando el backend de Huellas del Sur.
 
 Contemplamos las siguientes mejoras futuras:
 
